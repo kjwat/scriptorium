@@ -182,22 +182,14 @@ PATH="$fake_bin" \
 }
 grep -q 'Package dependencies already present' "$tmp/recheck.log"
 
-# A complete desktop can still lack the SDK needed to repair restricted codecs.
-rm "$fake_bin/pkgconfig/libgme.pc"
+# Optional game-music support must not trigger a package transaction.
+rm -f "$fake_bin/pkgconfig/libgme.pc"
 : >"$apt_log"
-install_status=0
-HOME="$home" FAKE_APT_LOG="$apt_log" FAKE_BIN="$fake_bin" \
-FAKE_APT_OMIT_PLAYBACK_SDK=1 PATH="$fake_bin" \
-SCRIPTORIUM_SIMPLESERVE_ROLE_FILE="$tmp/no-existing-role" \
-    "$fixture/scripts/install-packages.sh" >"$tmp/playback-incomplete.log" 2>&1 \
-    || install_status=$?
-[ "$install_status" -eq 1 ]
-grep -Eq '^install -y .* libgme-dev( |$)' "$apt_log"
-grep -q '^MISSING: libgme (private FFmpeg build)' "$tmp/playback-incomplete.log"
 HOME="$home" FAKE_APT_LOG="$apt_log" FAKE_BIN="$fake_bin" PATH="$fake_bin" \
 SCRIPTORIUM_SIMPLESERVE_ROLE_FILE="$tmp/no-existing-role" \
-    "$fixture/scripts/install-packages.sh" >"$tmp/playback-repair.log" 2>&1
-grep -q 'Package dependency installation verified' "$tmp/playback-repair.log"
+    "$fixture/scripts/install-packages.sh" >"$tmp/no-game-music.log" 2>&1
+[ ! -s "$apt_log" ]
+grep -q 'Package dependencies already present' "$tmp/no-game-music.log"
 
 # Missing either Evince development module must trigger repair even when the
 # rest of the desktop is complete. APT success must not hide missing headers.

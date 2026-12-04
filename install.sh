@@ -1137,14 +1137,14 @@ case "$HOST_OS" in
     Linux | FreeBSD)
         SIMPLEPLAY_NONINTERACTIVE="$SCRIPTORIUM_NONINTERACTIVE" \
             SIMPLEPLAY_HEADLESS_ONLY=0 \
-            "$suite_source/install-simpleplay.sh" --no-deps
+            "$suite_source/install-simpleplay.sh" --no-deps --system-ffmpeg
         desktop_programs+=(simpleplay simpleplay-core simplepdf)
         SIMPLEPDF_NONINTERACTIVE="$SCRIPTORIUM_NONINTERACTIVE" \
             "$suite_source/install-simplepdf.sh" --no-deps
         ;;
     Darwin)
         SIMPLEPLAY_NONINTERACTIVE="$SCRIPTORIUM_NONINTERACTIVE" \
-            "$suite_source/install-simpleplay.sh" --no-deps --headless-only
+            "$suite_source/install-simpleplay.sh" --no-deps --system-ffmpeg --headless-only
         desktop_programs+=(simpleplay-core)
         ;;
 esac

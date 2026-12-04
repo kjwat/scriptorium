@@ -336,16 +336,6 @@ dependencies_already_present() {
             done
             ;;
     esac
-    if [ "$(uname -s 2>/dev/null || true)" = Linux ]; then
-        # An existing desktop SDK may still have a restricted FFmpeg. Keep the
-        # private playback build dependencies available before --no-deps runs.
-        for media_library in libgme libopenmpt dav1d zlib; do
-            have_pkgconfig "$media_library" || return 1
-        done
-        case $(uname -m 2>/dev/null || true) in
-            x86_64|i?86) have_cmd nasm || return 1 ;;
-        esac
-    fi
     if [ "$(uname -s 2>/dev/null || echo unknown)" = Linux ] &&
        [ "${SIMPLENET_WITH_NM:-1}" != 0 ]; then
         have_pkgconfig 'libnm >= 1.24' || return 1
@@ -1026,7 +1016,7 @@ desktop_packages=
 case "$family" in
     debian)
         ubuntu_media_packages=$("$ROOT/scripts/ubuntu-media-packages.sh" "${SCRIPTORIUM_OS_RELEASE_FILE:-/etc/os-release}")
-        desktop_packages="libgdk-pixbuf-2.0-dev libgtk-3-dev $ubuntu_media_packages poppler-data libvte-2.91-dev libpcre2-dev fontconfig fonts-dejavu-core adwaita-icon-theme desktop-file-utils ffmpeg libcairo2-dev libavformat-dev libavcodec-dev libavutil-dev libavfilter-dev libswscale-dev libswresample-dev libsdl2-dev libass-dev libfluidsynth-dev libsidplayfp-dev libjson-glib-dev timgm6mb-soundfont libgme-dev libopenmpt-dev libdav1d-dev nasm"
+        desktop_packages="libgdk-pixbuf-2.0-dev libgtk-3-dev $ubuntu_media_packages poppler-data libvte-2.91-dev libpcre2-dev fontconfig fonts-dejavu-core adwaita-icon-theme desktop-file-utils ffmpeg libcairo2-dev libavformat-dev libavcodec-dev libavutil-dev libavfilter-dev libswscale-dev libswresample-dev libsdl2-dev libass-dev libfluidsynth-dev libsidplayfp-dev libjson-glib-dev timgm6mb-soundfont"
         # FluidSynth accepts either JACK development provider. Keep an existing
         # JACK 2 runtime instead of letting APT replace it with JACK 1.
         if command -v dpkg-query >/dev/null 2>&1 &&
@@ -1035,14 +1025,14 @@ case "$family" in
         fi
         ;;
     arch)
-        desktop_packages='gdk-pixbuf2 gtk3 evince vte3 pcre2 fontconfig ttf-dejavu adwaita-icon-theme desktop-file-utils ffmpeg cairo sdl2 libass fluidsynth libsidplayfp json-glib soundfont-fluid libgme libopenmpt dav1d nasm'
+        desktop_packages='gdk-pixbuf2 gtk3 evince vte3 pcre2 fontconfig ttf-dejavu adwaita-icon-theme desktop-file-utils ffmpeg cairo sdl2 libass fluidsynth libsidplayfp json-glib soundfont-fluid'
         ;;
     void)
-        desktop_packages='gdk-pixbuf-devel gtk+3-devel evince-devel vte3-devel pcre2-devel fontconfig dejavu-fonts-ttf adwaita-icon-theme desktop-file-utils ffmpeg6 ffmpeg6-devel nodejs cairo-devel SDL2-devel libass-devel fluidsynth-devel libsidplayfp-devel json-glib-devel soundfont-fluid libgme-devel libopenmpt-devel libdav1d-devel nasm'
+        desktop_packages='gdk-pixbuf-devel gtk+3-devel evince-devel vte3-devel pcre2-devel fontconfig dejavu-fonts-ttf adwaita-icon-theme desktop-file-utils ffmpeg6 ffmpeg6-devel nodejs cairo-devel SDL2-devel libass-devel fluidsynth-devel libsidplayfp-devel json-glib-devel soundfont-fluid'
         ;;
     alpine)
         # Missing stable dependencies are built below; do not enable testing.
-        desktop_packages='gdk-pixbuf-dev gtk+3.0-dev evince-dev vte3-dev pcre2-dev fontconfig font-dejavu adwaita-icon-theme desktop-file-utils ffmpeg ffmpeg-dev nodejs cairo-dev sdl2-dev libass-dev fluidsynth-dev json-glib-dev soundfont-timgm libgme-dev libopenmpt-dev dav1d-dev nasm'
+        desktop_packages='gdk-pixbuf-dev gtk+3.0-dev evince-dev vte3-dev pcre2-dev fontconfig font-dejavu adwaita-icon-theme desktop-file-utils ffmpeg ffmpeg-dev nodejs cairo-dev sdl2-dev libass-dev fluidsynth-dev json-glib-dev soundfont-timgm'
         ;;
     fedora)
         fedora_ffmpeg_devel=ffmpeg-free-devel
@@ -1051,10 +1041,10 @@ case "$family" in
            { rpm -q ffmpeg >/dev/null 2>&1 || rpm -q ffmpeg-devel >/dev/null 2>&1; }; then
             fedora_ffmpeg_devel=ffmpeg-devel
         fi
-        desktop_packages="gdk-pixbuf2-devel gcc-c++ gtk3-devel evince-devel vte291-devel pcre2-devel fontconfig dejavu-sans-mono-fonts adwaita-icon-theme desktop-file-utils ${fedora_ffmpeg_devel%-devel} $fedora_ffmpeg_devel cairo-devel SDL2-devel libass-devel fluidsynth-devel libsidplayfp-devel json-glib-devel fluid-soundfont-gm pkgconfig(libgme) pkgconfig(libopenmpt) pkgconfig(dav1d) pkgconfig(zlib) nasm"
+        desktop_packages="gdk-pixbuf2-devel gcc-c++ gtk3-devel evince-devel vte291-devel pcre2-devel fontconfig dejavu-sans-mono-fonts adwaita-icon-theme desktop-file-utils ${fedora_ffmpeg_devel%-devel} $fedora_ffmpeg_devel cairo-devel SDL2-devel libass-devel fluidsynth-devel libsidplayfp-devel json-glib-devel fluid-soundfont-gm"
         ;;
     suse)
-        desktop_packages='gdk-pixbuf2-devel gcc-c++ gtk3-devel evince-devel vte-devel pcre2-devel fontconfig dejavu-fonts adwaita-icon-theme desktop-file-utils ffmpeg ffmpeg-devel cairo-devel pkgconfig(sdl2) libass-devel fluidsynth-devel libsidplayfp-devel json-glib-devel fluid-soundfont-gm pkgconfig(libgme) pkgconfig(libopenmpt) pkgconfig(dav1d) pkgconfig(zlib) nasm'
+        desktop_packages='gdk-pixbuf2-devel gcc-c++ gtk3-devel evince-devel vte-devel pcre2-devel fontconfig dejavu-fonts adwaita-icon-theme desktop-file-utils ffmpeg ffmpeg-devel cairo-devel pkgconfig(sdl2) libass-devel fluidsynth-devel libsidplayfp-devel json-glib-devel fluid-soundfont-gm'
         ;;
     freebsd)
         desktop_packages='gdk-pixbuf2 gtk3 evince vte3 pcre2 fontconfig dejavu adwaita-icon-theme desktop-file-utils ffmpeg sdl2 libass fluidsynth libsidplayfp json-glib fluid-soundfont'

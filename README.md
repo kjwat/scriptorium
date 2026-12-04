@@ -331,12 +331,9 @@ with repository/release guidance instead of leaving a partially working build.
 On Alpine stable, missing Calibre and libsidplayfp dependencies are built as
 native APKs from the checksum-pinned recipes in `packages/alpine-source/`.
 The installer keeps `main` and `community`; it does not enable edge/testing.
-SimplePlay checks its required codecs after building. Where the distribution's
-FFmpeg lacks required formats, the Suite builds a checksum-pinned private
-FFmpeg and installs its libraries under
-`/usr/local/share/simplesuite/simpleplay/lib`. System FFmpeg stays managed by
-the distribution. Source builds take longer on the first installation. See
-[PORTABILITY-CHECK.md](PORTABILITY-CHECK.md) for the tested platforms and limits.
+Scriptorium builds SimplePlay against the distribution's FFmpeg libraries.
+Playback uses the formats available in those libraries. Missing optional
+formats, such as game music handled by libgme, do not trigger an FFmpeg build.
 
 Ubuntu 26.04 (Resolute) installations explicitly include the FFmpeg 8 runtime
 libraries and the retained GTK 3 Evince libraries (`libevince-gtk3-dev`), which
