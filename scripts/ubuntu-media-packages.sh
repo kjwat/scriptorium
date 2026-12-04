@@ -10,8 +10,7 @@ if [ -r "$release" ] && awk -F= '
     $1 == "UBUNTU_CODENAME" { codename = value }
     END { exit !((id == "ubuntu" && version == "26.04") || codename == "resolute") }
 ' "$release"; then
-    printf '%s\n' libevince-gtk3-dev libevdocument3-4t64 libevview3-3t64 \
-        libavformat62 libavcodec62 libavutil60 libavfilter11 libswscale9 libswresample6
+    printf '%s\n' libevince-gtk3-dev
 else
     printf '%s\n' libevince-dev
 fi

@@ -1,8 +1,10 @@
 # Alpine source dependencies
 
-Stable Alpine repositories currently lack Calibre and libsidplayfp. The
-installer builds native APKs for these dependencies without enabling edge or
-testing repositories. Source archives and recipe patches have SHA-512 checksums.
+These pinned recipes are retained for a separately managed isolated Alpine
+builder. Scriptorium does not run `abuild -r` on the host: it can install or remove
+build dependencies outside the application's transaction guard. Provision the
+resulting dependencies separately. No edge/testing repository is enabled by the
+installer. Source archives and recipe patches have SHA-512 checksums.
 
 Calibre 9.16.0, py3-apsw 3.53.4.0, py3-html5-parser 0.5.0 and their patches are
 the official Alpine aports recipes at commit

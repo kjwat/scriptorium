@@ -233,17 +233,8 @@ for alias_mapping in \
     done
 done
 
-# Remove snapd itself only if Scriptorium installed it.
-if [ -f "$HOME/.config/scriptorium/snapd-installed" ]; then
-    if command -v apt-get >/dev/null 2>&1; then
-        run_as_root apt-get purge -y snapd || true
-        run_as_root apt-get autoremove -y || true
-    elif command -v dnf >/dev/null 2>&1; then
-        run_as_root dnf remove -y snapd || true
-    fi
-    rm -rf "$HOME/snap"
-    rm -f "$HOME/.config/scriptorium/snapd-installed"
-fi
+# Dependencies and Snap data are shared host state. Leave them to the owner,
+# including legacy installations carrying a snapd-installed marker.
 
 rm -rf "$HOME/.config/calcurse"
 for config_base in "$HOME/.config" "$CONFIG_HOME"; do

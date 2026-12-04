@@ -9,49 +9,19 @@ sh "$(dirname -- "$0")/require-platform.sh" "$(dirname -- "$0")" scriptorium || 
 if [ "${SCRIPTORIUM_BASH_BOOTSTRAPPED_PID:-}" != "$$" ] ||
    [ -z "${BASH_VERSION:-}" ]; then
     if ! command -v bash >/dev/null 2>&1; then
-        if command -v apk >/dev/null 2>&1; then
-            if [ "$(id -u)" -eq 0 ]; then
-                apk add --no-cache bash || {
-                    printf 'Could not install Bash with apk. Check Alpine repositories and network access.\n' >&2
-                    exit 1
-                }
-            elif command -v sudo >/dev/null 2>&1; then
-                if [ "${SCRIPTORIUM_NONINTERACTIVE:-0}" = 1 ]; then
-                    sudo -n apk add --no-cache bash
+        bootstrap_root=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+        case $(uname -s 2>/dev/null || true) in
+            FreeBSD) bootstrap_family=freebsd ;;
+            *)
+                if command -v apk >/dev/null 2>&1; then
+                    bootstrap_family=alpine
                 else
-                    sudo apk add --no-cache bash
-                fi || {
-                    printf 'Could not install Bash with apk. Check Alpine repositories and network access.\n' >&2
+                    printf 'Bash is required; provision it separately, then rerun ./install.sh.\n' >&2
                     exit 1
-                }
-            else
-                printf '%s\n' \
-                    'Bash is required, but it is not installed and sudo is unavailable.' \
-                    'Run as root or install Bash first with: apk add bash' >&2
-                exit 1
-            fi
-        elif [ "$(uname -s 2>/dev/null || true)" = FreeBSD ] &&
-             command -v pkg >/dev/null 2>&1; then
-            if [ "$(id -u)" -eq 0 ]; then
-                pkg install -y bash
-            elif command -v sudo >/dev/null 2>&1; then
-                if [ "${SCRIPTORIUM_NONINTERACTIVE:-0}" = 1 ]; then
-                    sudo -n pkg install -y bash
-                else
-                    sudo pkg install -y bash
                 fi
-            else
-                printf '%s\n' \
-                    'Bash is required, but sudo is unavailable.' \
-                    'Run as root or install Bash first with: pkg install bash' >&2
-                exit 1
-            fi
-        else
-            printf '%s\n' \
-                'Bash is required to run the Scriptorium installer.' \
-                "Install Bash with this system's package manager, then rerun ./install.sh." >&2
-            exit 1
-        fi
+                ;;
+        esac
+        /bin/sh "$bootstrap_root/scripts/install-missing-packages.sh" "$bootstrap_family" bash || exit $?
     fi
     if ! command -v bash >/dev/null 2>&1; then
         printf 'Bash installation completed, but bash is still unavailable on PATH.\n' >&2
@@ -354,137 +324,8 @@ run_as_root() {
 }
 
 
-configure_mbsync_apparmor() {
-    local profile local_file tmp enabled
-
-    # Nothing to do on systems without AppArmor tooling.
-    command -v apparmor_parser >/dev/null 2>&1 || return 0
-    [[ -d /etc/apparmor.d ]] || return 0
-
-    enabled=
-    if [[ -r /sys/module/apparmor/parameters/enabled ]]; then
-        enabled="$(cat /sys/module/apparmor/parameters/enabled 2>/dev/null || true)"
-        [[ "$enabled" == Y* ]] || return 0
-    elif command -v aa-status >/dev/null 2>&1; then
-        aa-status --enabled >/dev/null 2>&1 || return 0
-    else
-        return 0
-    fi
-
-    # Prefer the conventional packaged profile, then fall back to locating it.
-    profile=/etc/apparmor.d/mbsync
-    if [[ ! -f "$profile" ]]; then
-        profile="$(
-            grep -RIlE '(^|[[:space:]])profile[[:space:]]+mbsync|/usr/bin/mbsync' \
-                /etc/apparmor.d 2>/dev/null | head -n 1 || true
-        )"
-    fi
-
-    [[ -n "$profile" && -f "$profile" ]] || return 0
-
-    say "Allowing mbsync to use the SimpleMail Maildir under AppArmor"
-
-    local_file=/etc/apparmor.d/local/mbsync
-    run_as_root mkdir -p /etc/apparmor.d/local
-    tmp="$(mktemp)"
-
-    if run_as_root test -f "$local_file"; then
-        run_as_root cat "$local_file" > "$tmp"
-    fi
-
-    if ! grep -Fqx 'owner @{HOME}/.local/share/simplemail/mail/ r,' "$tmp"; then
-        printf '%s\n' 'owner @{HOME}/.local/share/simplemail/mail/ r,' >> "$tmp"
-    fi
-    if ! grep -Fqx 'owner @{HOME}/.local/share/simplemail/mail/** rwk,' "$tmp"; then
-        printf '%s\n' 'owner @{HOME}/.local/share/simplemail/mail/** rwk,' >> "$tmp"
-    fi
-
-    run_as_root install -m 0644 "$tmp" "$local_file"
-    rm -f "$tmp"
-
-    # Packaged Ubuntu profiles normally include this already. Add the include
-    # only when a distro ships the profile without a local override hook.
-    if ! run_as_root grep -Eq '^[[:space:]]*#include[[:space:]]+(if exists[[:space:]]+)?<local/mbsync>' "$profile"; then
-        tmp="$(mktemp)"
-        run_as_root awk '
-            /^[[:space:]]*}[[:space:]]*$/ && !added {
-                print "  #include if exists <local/mbsync>"
-                added = 1
-            }
-            { print }
-            END {
-                if (!added)
-                    exit 1
-            }
-        ' "$profile" > "$tmp" || {
-            rm -f "$tmp"
-            warn "Could not add the local AppArmor include to $profile"
-            return 0
-        }
-        run_as_root install -m 0644 "$tmp" "$profile"
-        rm -f "$tmp"
-    fi
-
-    if ! run_as_root apparmor_parser -r "$profile"; then
-        warn "Could not reload the mbsync AppArmor profile; mail sync may remain blocked"
-        return 0
-    fi
-}
-
-disable_stale_apt_cdrom_sources() {
-    command -v apt-get >/dev/null 2>&1 || return 0
-
-    local file changed=0 tmp
-    local -a apt_source_files=()
-
-    while IFS= read -r -d '' file; do
-        apt_source_files+=("$file")
-    done < <(
-        run_as_root find /etc/apt -maxdepth 3 -type f \
-            \( -name '*.list' -o -name '*.sources' \) -print0 2>/dev/null
-    )
-
-    for file in "${apt_source_files[@]}"; do
-        case "$file" in
-            *.list)
-                if run_as_root grep -Eq '^[[:space:]]*deb([[:space:]]+\[[^]]*\])?[[:space:]]+cdrom:' "$file"; then
-                    say "Disabling stale installation-media repository in $file"
-                    run_as_root sed -Ei \
-                        '/^[[:space:]]*deb([[:space:]]+\[[^]]*\])?[[:space:]]+cdrom:/ s/^/# disabled by Scriptorium: /' \
-                        "$file"
-                    changed=1
-                fi
-                ;;
-            *.sources)
-                if run_as_root grep -Eqi '^[[:space:]]*URIs:[[:space:]]*cdrom:' "$file"; then
-                    say "Disabling stale installation-media repository in $file"
-                    tmp="$(mktemp)"
-                    # shellcheck disable=SC2016
-                    run_as_root awk '
-                        BEGIN { RS=""; ORS="\n\n" }
-                        {
-                            stanza=$0
-                            if (stanza ~ /(^|\n)[[:space:]]*URIs:[[:space:]]*cdrom:/ &&
-                                stanza !~ /(^|\n)[[:space:]]*Enabled:[[:space:]]*no([[:space:]]|$)/) {
-                                print "Enabled: no\n" stanza
-                            } else {
-                                print stanza
-                            }
-                        }
-                    ' "$file" > "$tmp"
-                    run_as_root install -m 0644 "$tmp" "$file"
-                    rm -f "$tmp"
-                    changed=1
-                fi
-                ;;
-        esac
-    done
-
-    if (( changed )); then
-        say "Refreshing APT package lists after repository repair"
-        run_as_root apt-get update
-    fi
-}
+# Repository configuration and AppArmor policy belong to the administrator.
+# Missing or incompatible packages produce a diagnostic through the shared guard.
 
 config_has_key() {
     local file="$1" key="$2"
@@ -902,12 +743,10 @@ prepare_rollback
 
 say "Installing package dependencies"
 CHANGES_MADE=1
-disable_stale_apt_cdrom_sources
 "$ROOT/scripts/install-packages.sh"
 # Fresh hosts may only acquire Git during the package bootstrap.
 refresh_scriptorium "$@"
 
-configure_mbsync_apparmor
 
 for required_command in git curl; do
     if ! command -v "$required_command" >/dev/null 2>&1; then

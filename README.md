@@ -74,7 +74,7 @@ explicitly supply one; entering a username does not require replacing a token.
 Run this from an interactive shell. `install.sh` detects Linux distributions,
 FreeBSD, and macOS automatically. Linux and FreeBSD package installation needs
 either a root shell or working `sudo`; macOS needs Homebrew and Apple Command
-Line Tools. A base Alpine installation bootstraps Bash automatically. Bash users
+Line Tools. A base Alpine installation needs Bash provisioned separately. Bash users
 receive `~/.bashrc` setup, and zsh users receive matching `~/.zshrc` setup.
 When an interactive installation finishes, it starts a configured shell so
 commands such as `words` and `simplewords` work immediately. An unattended
@@ -99,8 +99,8 @@ Server publishing is enabled only by an explicit `server` role or
 `setup-server` promotion.
 
 Tailscale follows the Trident choice automatically; there is no second prompt.
-It uses the platform's native trusted package source—Tailscale's signed
-repositories where required—then enables the daemon through systemd, OpenRC,
+It uses only package sources already configured by the owner, subject to the
+[dependency safety policy](INSTALLER-AUDIT.md), then enables the daemon through systemd, OpenRC,
 runit, FreeBSD rc.d, or the supported macOS Homebrew/app path. It verifies a
 live `100.64.0.0/10` address before SimpleServe is built. If the machine is
 already connected, the hard no-op path does not touch its package database,
@@ -328,16 +328,16 @@ enabled. In particular, full SimpleBrowse JavaScript mode needs WebKitGTK 4.1;
 if an older release does not provide a required package, installation stops
 with repository/release guidance instead of leaving a partially working build.
 
-On Alpine stable, missing Calibre and libsidplayfp dependencies are built as
-native APKs from the checksum-pinned recipes in `packages/alpine-source/`.
-The installer keeps `main` and `community`; it does not enable edge/testing.
+On Alpine stable, provision missing Calibre/libsidplayfp dependencies separately.
+The pinned recipes in `packages/alpine-source/` are for an isolated builder;
+Scriptorium never runs host `abuild` dependency transactions.
 Scriptorium builds SimplePlay against the distribution's FFmpeg libraries.
 Playback uses the formats available in those libraries. Missing optional
 formats, such as game music handled by libgme, do not trigger an FFmpeg build.
 
-Ubuntu 26.04 (Resolute) installations explicitly include the FFmpeg 8 runtime
-libraries and the retained GTK 3 Evince libraries (`libevince-gtk3-dev`), which
-SimplePDF requires. Ubuntu 24.04 keeps its `libevince-dev` package selection.
+Ubuntu 26.04 (Resolute) selects the retained GTK 3 Evince SDK
+(`libevince-gtk3-dev`), which SimplePDF requires. Runtime versions are resolved
+only if the guarded transaction leaves every installed package unchanged. Ubuntu 24.04 keeps its `libevince-dev` package selection.
 Dependency diagnostics use the same release selection as package installation.
 SimpleSuite rebuilds cached native programs and linked objects when the host
 release, compiler, build flags or library SDK changes, even when source timestamps
@@ -543,21 +543,14 @@ The installer may create or modify:
 - the user's crontab, if systemd user services are unavailable
 - `~/Downloads`, `~/Music`, and `~/Podcasts`
 
-On APT systems, the installer disables stale `cdrom:` package sources before
-installing dependencies and refreshes the package lists. On systems where an
-AppArmor `mbsync` profile is active, it adds the SimpleMail Maildir permissions
-to `/etc/apparmor.d/local/mbsync`, may add the local include to the packaged
-profile, and reloads that profile. These operations use root privileges
-(directly when already root, otherwise through `sudo`) and modify system
-configuration outside the home directory.
-
-Selecting Tailscale may also install the platform's Tailscale repository
-metadata or native package, its persistent system service, and its machine
-identity under Tailscale's system state directory. Debian/Ubuntu use
-`/usr/share/keyrings/tailscale-archive-keyring.gpg` and
-`/etc/apt/sources.list.d/tailscale.list`; Fedora and openSUSE use the official
-RPM repository definitions. Scriptorium never writes an auth key into those
-paths.
+Dependency installation never upgrades, downgrades or removes an installed
+package. APT transactions are simulated and checked again before unpacking.
+Fonts, Fontconfig, FreeType, themes, graphics drivers, kernel and firmware are
+protected. Package sources and AppArmor profiles are never rewritten. Missing
+Tailscale/cloudflared packages must be available from owner-configured sources.
+Other package managers refuse automatic missing-dependency installation until an
+equivalent commit-time guard is verified. See [the complete installation audit](INSTALLER-AUDIT.md)
+for all retained service, application-registration and user-configuration changes.
 
 `~/.bashrc` receives `~/.local/bin` on PATH and these aliases. SimpleSuite
 applications, including the SimpleCheck and SimpleTrident dashboards, are
@@ -773,6 +766,9 @@ runs `simplecal --check-reminders` once per minute.
 
 ## Safety
 
+See [INSTALLER-AUDIT.md](INSTALLER-AUDIT.md) for the package safety policy,
+dependency review, validation and complete inventory of potentially intrusive operations.
+
 Before linking dotfiles, existing targets are moved into:
 
 ```text
@@ -784,8 +780,7 @@ SimpleSuite user files, linked dotfiles, mail config, SimpleCal config/state, an
 user-installed dashboards. If installation fails, it asks whether to roll those
 user files back. System binary replacements and package-manager changes are
 not rolled back.
-APT source repairs and AppArmor profile changes are system-level changes and
-are not included in that rollback either. The enabled SimpleServe system
+The installer does not repair APT sources or edit AppArmor profiles. The enabled SimpleServe system
 service is preserved during installation and is outside the user-file rollback;
 `simplesuite-uninstall` removes it and
 its managed NFS/SMB configuration.

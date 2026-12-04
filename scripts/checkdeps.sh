@@ -547,22 +547,22 @@ packages_for_family() {
     fi
     case "$family" in
         void)
-            INSTALL="sudo xbps-install -Sy"
-            PKG_REQUIRED="evince-devel base-devel pkg-config ncurses-devel glib-devel gdk-pixbuf-devel libcurl-devel openssl-devel"
+            INSTALL="\"$ROOT/scripts/install-missing-packages.sh\" $family"
+            PKG_REQUIRED="evince-devel gcc make pkg-config ncurses-devel glib-devel gdk-pixbuf-devel libcurl-devel openssl-devel"
             PKG_RUNTIME="git poppler-utils pandoc isync msmtp calcurse links curl ca-certificates rsync util-linux $simpleserve_packages"
             PKG_OPTIONAL="nano zip unzip tar xdg-utils file less fzf pulseaudio-utils glib udisks2 gvfs e2fsprogs dosfstools exfatprogs ntfs-3g wl-clipboard xclip xsel python3 python3-gobject libwebkit2gtk41 cronie"
             ;;
         debian)
-            INSTALL="sudo apt-get update && sudo apt-get install -y"
+            INSTALL="\"$ROOT/scripts/install-missing-packages.sh\" $family"
             ubuntu_media_packages=$("$ROOT/scripts/ubuntu-media-packages.sh" "${SCRIPTORIUM_OS_RELEASE_FILE:-/etc/os-release}")
             ubuntu_media_packages=${ubuntu_media_packages//$'\n'/ }
-            PKG_REQUIRED="$ubuntu_media_packages poppler-data build-essential pkg-config libncurses-dev libglib2.0-dev libgdk-pixbuf-2.0-dev libcurl4-openssl-dev libssl-dev"
+            PKG_REQUIRED="$ubuntu_media_packages poppler-data gcc g++ make libc6-dev pkg-config libncurses-dev libglib2.0-dev libgdk-pixbuf-2.0-dev libcurl4-openssl-dev libssl-dev"
             PKG_RUNTIME="git poppler-utils pandoc isync msmtp calcurse links curl ca-certificates rsync util-linux $simpleserve_packages"
             PKG_OPTIONAL="nano zip unzip tar xdg-utils file less fzf pulseaudio-utils libglib2.0-bin udisks2 gvfs-backends e2fsprogs dosfstools exfatprogs ntfs-3g wl-clipboard xclip xsel python3 python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1 cron"
             ;;
         arch)
-            INSTALL="sudo pacman -S --needed"
-            PKG_REQUIRED="evince base-devel pkgconf ncurses glib2 gdk-pixbuf2 curl openssl"
+            INSTALL="\"$ROOT/scripts/install-missing-packages.sh\" $family"
+            PKG_REQUIRED="evince gcc make pkgconf ncurses glib2 gdk-pixbuf2 curl openssl"
             PKG_RUNTIME="git poppler pandoc-cli isync msmtp calcurse links ca-certificates rsync util-linux $simpleserve_packages"
             arch_audio="libpulse"
 
@@ -574,38 +574,38 @@ packages_for_family() {
             PKG_OPTIONAL="nano zip unzip tar xdg-utils file less fzf $arch_audio udisks2 gvfs e2fsprogs dosfstools exfatprogs ntfs-3g ntfsprogs wl-clipboard xclip xsel python python-gobject webkit2gtk-4.1 cronie"
             ;;
         fedora)
-            INSTALL="sudo dnf install -y"
+            INSTALL="\"$ROOT/scripts/install-missing-packages.sh\" $family"
             PKG_REQUIRED="evince-devel gcc make pkgconf-pkg-config ncurses-devel glib2-devel gdk-pixbuf2-devel libcurl-devel openssl-devel"
             PKG_RUNTIME="git poppler-utils pandoc isync msmtp calcurse links curl ca-certificates rsync util-linux $simpleserve_packages"
             PKG_OPTIONAL="nano zip unzip tar xdg-utils file less fzf pulseaudio-utils glib2 udisks2 gvfs e2fsprogs dosfstools exfatprogs ntfs-3g ntfsprogs wl-clipboard xclip xsel python3 python3-gobject webkit2gtk4.1 cronie"
             ;;
         alpine)
-            INSTALL="sudo apk add"
-            PKG_REQUIRED="evince-dev build-base bash pkgconf ncurses-dev glib-dev gdk-pixbuf-dev curl-dev openssl-dev"
+            INSTALL="\"$ROOT/scripts/install-missing-packages.sh\" $family"
+            PKG_REQUIRED="evince-dev gcc g++ make musl-dev bash pkgconf ncurses-dev glib-dev gdk-pixbuf-dev curl-dev openssl-dev"
             PKG_RUNTIME="git poppler-utils pandoc isync msmtp calcurse links curl ca-certificates rsync util-linux $simpleserve_packages"
             PKG_OPTIONAL="nano zip unzip tar xdg-utils file less fzf pulseaudio-utils glib udisks2 gvfs e2fsprogs dosfstools exfatprogs ntfs-3g ntfs-3g-progs wl-clipboard xclip xsel python3 py3-gobject3 webkit2gtk-4.1 dcron"
             ;;
         suse)
-            INSTALL="sudo zypper install"
+            INSTALL="\"$ROOT/scripts/install-missing-packages.sh\" $family"
             PKG_REQUIRED="evince-devel gcc make pkg-config ncurses-devel glib2-devel gdk-pixbuf2-devel libcurl-devel libopenssl-devel"
             PKG_RUNTIME="git poppler-tools pandoc isync msmtp calcurse links curl ca-certificates rsync util-linux $simpleserve_packages"
             PKG_OPTIONAL="nano zip unzip tar xdg-utils file less fzf pulseaudio-utils glib2-tools udisks2 gvfs-backends e2fsprogs dosfstools exfatprogs ntfs-3g ntfsprogs wl-clipboard xclip xsel python3 python3-gobject typelib-1_0-Gtk-3_0 typelib-1_0-WebKit2-4_1 cron"
             ;;
         macos)
-            INSTALL="brew install"
+            INSTALL="\"$ROOT/scripts/install-missing-packages.sh\" $family"
             PKG_REQUIRED="pkgconf ncurses curl make openssl@3 glib gdk-pixbuf"
             PKG_RUNTIME="git poppler pandoc isync msmtp calcurse links rsync"
             PKG_OPTIONAL="nano zip unzip libmagic less fzf"
             ;;
         freebsd)
-            INSTALL="sudo pkg install"
+            INSTALL="\"$ROOT/scripts/install-missing-packages.sh\" $family"
             PKG_REQUIRED="evince bash gmake pkgconf ncurses glib gdk-pixbuf2 curl openssl"
             PKG_RUNTIME="git poppler-utils hs-pandoc isync msmtp calcurse links ca_root_nss rsync e2fsprogs $simpleserve_packages"
             PKG_OPTIONAL="nano zip unzip gtar xdg-utils file less fzf pulseaudio bsdisks gvfs exfat-utils fusefs-exfat fusefs-ntfs wl-clipboard xclip xsel-conrad python3 devel/py-pygobject webkit2-gtk_41"
             ;;
         msys2)
             INSTALL="pacman -S --needed"
-            PKG_REQUIRED="base-devel mingw-w64-x86_64-toolchain mingw-w64-x86_64-pkgconf mingw-w64-x86_64-ncurses mingw-w64-x86_64-curl"
+            PKG_REQUIRED="gcc make mingw-w64-x86_64-toolchain mingw-w64-x86_64-pkgconf mingw-w64-x86_64-ncurses mingw-w64-x86_64-curl"
             PKG_RUNTIME="git mingw-w64-x86_64-poppler pandoc"
             PKG_OPTIONAL="nano zip unzip file less fzf"
             ;;
@@ -926,7 +926,7 @@ fi
 echo "One-shot install for this platform:"
 echo "  $INSTALL $PKG_REQUIRED $PKG_RUNTIME $PKG_OPTIONAL"
 if [[ $family == macos ]]; then
-    echo '  brew install --cask calibre libreoffice'
+    echo "  $INSTALL calibre libreoffice"
 fi
 
 [ "${#missing_required[@]}" -gt 0 ] && exit 2

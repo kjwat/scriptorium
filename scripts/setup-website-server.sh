@@ -29,9 +29,6 @@ CLOUDFLARE_APEX_HOSTNAME=keelanwatlington.com
 CLOUDFLARE_WWW_HOSTNAME=www.keelanwatlington.com
 CLOUDFLARE_EDITING_APEX_HOSTNAME=watlingtonediting.com
 CLOUDFLARE_EDITING_WWW_HOSTNAME=www.watlingtonediting.com
-CLOUDFLARE_KEY_URL=https://pkg.cloudflare.com/cloudflare-main.gpg
-CLOUDFLARE_KEY_TARGET=/usr/share/keyrings/cloudflare-main.gpg
-CLOUDFLARE_APT_SOURCE=/etc/apt/sources.list.d/cloudflared.list
 PORTABLE_LAUNCHER_DIR=/usr/local/libexec/keelanwatlington
 INSTALL_PACKAGES=1
 ENABLE_BLOG_TIMER=1
@@ -402,28 +399,7 @@ run_package_install() {
   ((${#MISSING_PACKAGES[@]})) || return 0
   ((INSTALL_PACKAGES)) || die "missing packages or commands: ${MISSING_PACKAGES[*]}"
 
-  case $PLATFORM_FAMILY in
-    debian)
-      sudo env DEBIAN_FRONTEND=noninteractive LC_ALL=C apt-get update
-      sudo env DEBIAN_FRONTEND=noninteractive LC_ALL=C apt-get install -y "${MISSING_PACKAGES[@]}"
-      ;;
-    fedora) sudo env LC_ALL=C dnf install -y "${MISSING_PACKAGES[@]}" ;;
-    arch) sudo env LC_ALL=C pacman -Syu --needed --noconfirm "${MISSING_PACKAGES[@]}" ;;
-    alpine) sudo env LC_ALL=C apk add "${MISSING_PACKAGES[@]}" ;;
-    void) sudo env LC_ALL=C xbps-install -Sy "${MISSING_PACKAGES[@]}" ;;
-    suse)
-      sudo env LC_ALL=C zypper --non-interactive refresh
-      sudo env LC_ALL=C zypper --non-interactive install "${MISSING_PACKAGES[@]}"
-      ;;
-    freebsd)
-      sudo env LC_ALL=C pkg update
-      sudo env LC_ALL=C pkg install -y "${MISSING_PACKAGES[@]}"
-      ;;
-    macos)
-      command -v brew >/dev/null 2>&1 || die "Homebrew is required on macOS; install it through Scriptorium first"
-      env LC_ALL=C brew install "${MISSING_PACKAGES[@]}"
-      ;;
-  esac
+  "$SCRIPT_DIR/install-missing-packages.sh" "$PLATFORM_FAMILY" "${MISSING_PACKAGES[@]}"
   hash -r
 }
 
@@ -448,93 +424,14 @@ install_core_packages() {
   fi
 }
 
-install_cloudflared_debian() {
-  local source_file=$WORK_DIR/cloudflared.list
-
-  curl --fail --silent --show-error --location \
-    --output "$WORK_DIR/cloudflare-main.gpg" "$CLOUDFLARE_KEY_URL"
-  [[ -s $WORK_DIR/cloudflare-main.gpg ]] || die "Cloudflare signing key download was empty"
-  printf '%s\n' \
-    "deb [signed-by=$CLOUDFLARE_KEY_TARGET] https://pkg.cloudflare.com/cloudflared any main" \
-    > "$source_file"
-  ensure_root_directory /usr/share/keyrings 755
-  ensure_root_directory /etc/apt/sources.list.d 755
-  local repository_changed=0
-  install_root_file_if_changed "$WORK_DIR/cloudflare-main.gpg" \
-    "$CLOUDFLARE_KEY_TARGET" 644 repository_changed
-  install_root_file_if_changed "$source_file" "$CLOUDFLARE_APT_SOURCE" \
-    644 repository_changed
-  sudo env DEBIAN_FRONTEND=noninteractive LC_ALL=C apt-get update
-  sudo env DEBIAN_FRONTEND=noninteractive LC_ALL=C apt-get install -y cloudflared
-}
-
-install_cloudflared_binary() {
-  local architecture asset api_json url expected_digest actual_digest
-
-  case $(uname -m) in
-    x86_64|amd64) architecture=amd64 ;;
-    aarch64|arm64) architecture=arm64 ;;
-    armv7l|armv6l) architecture=arm ;;
-    i386|i686) architecture=386 ;;
-    *) die "no official cloudflared Linux binary is published for $(uname -m)" ;;
-  esac
-  asset=cloudflared-linux-$architecture
-  api_json=$WORK_DIR/cloudflared-release.json
-  curl --fail --silent --show-error --location \
-    --output "$api_json" \
-    https://api.github.com/repos/cloudflare/cloudflared/releases/latest
-  IFS=$'\t' read -r url expected_digest < <(
-    "$PYTHON_BIN" - "$api_json" "$asset" <<'PY'
-import json
-import sys
-
-release = json.load(open(sys.argv[1], encoding="utf-8"))
-matches = [asset for asset in release.get("assets", []) if asset.get("name") == sys.argv[2]]
-if len(matches) != 1:
-    raise SystemExit(f"expected one official {sys.argv[2]} release asset, found {len(matches)}")
-asset = matches[0]
-digest = asset.get("digest", "")
-url = asset.get("browser_download_url", "")
-if not digest.startswith("sha256:") or len(digest) != 71:
-    raise SystemExit("official cloudflared release asset has no usable SHA-256 digest")
-if not url.startswith("https://github.com/cloudflare/cloudflared/releases/download/"):
-    raise SystemExit("official cloudflared release asset URL was not recognized")
-print(url, digest.split(":", 1)[1], sep="\t")
-PY
-  )
-  [[ -n $url && -n $expected_digest ]] || die "could not resolve the verified cloudflared release"
-  curl --fail --silent --show-error --location \
-    --output "$WORK_DIR/cloudflared" "$url"
-  actual_digest=$("$PYTHON_BIN" - "$WORK_DIR/cloudflared" <<'PY'
-import hashlib
-import sys
-
-digest = hashlib.sha256()
-with open(sys.argv[1], "rb") as source:
-    for chunk in iter(lambda: source.read(1024 * 1024), b""):
-        digest.update(chunk)
-print(digest.hexdigest())
-PY
-  )
-  [[ $actual_digest == "$expected_digest" ]] || die "cloudflared release digest verification failed"
-  sudo install -m 0755 -o root -g "$ROOT_GROUP" "$WORK_DIR/cloudflared" \
-    /usr/local/bin/cloudflared
-}
-
 install_cloudflared_package() {
   command -v cloudflared >/dev/null 2>&1 && return 0
   ((INSTALL_PACKAGES)) || die "cloudflared is missing and --skip-packages was requested"
 
   case $PLATFORM_FAMILY in
-    debian) install_cloudflared_debian ;;
-    arch) sudo env LC_ALL=C pacman -Syu --needed --noconfirm cloudflared ;;
-    void) sudo env LC_ALL=C xbps-install -Sy cloudflared ;;
-    freebsd) sudo env LC_ALL=C pkg install -y cloudflared ;;
-    macos)
-      command -v brew >/dev/null 2>&1 || die "Homebrew is required to install cloudflared on macOS"
-      env LC_ALL=C brew install cloudflared
+    debian|fedora|arch|alpine|void|suse|freebsd|macos)
+      "$SCRIPT_DIR/install-missing-packages.sh" "$PLATFORM_FAMILY" cloudflared
       ;;
-    fedora|alpine|suse) install_cloudflared_binary ;;
   esac
   hash -r
   command -v cloudflared >/dev/null 2>&1 || die "cloudflared is unavailable after installation"

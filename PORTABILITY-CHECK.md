@@ -1,3 +1,8 @@
+> Historical platform evidence below predates the current host-safety policy.
+> Automatic dependency transactions now use the APT simulation/commit guard;
+> other managers refuse missing-package installation. Host Alpine source builds
+> are disabled. See [INSTALLER-AUDIT.md](INSTALLER-AUDIT.md) for current validation.
+
 # Installer portability check — 2026-11-04
 
 The installer targets current Debian/Ubuntu, Arch-family, Fedora, Alpine stable

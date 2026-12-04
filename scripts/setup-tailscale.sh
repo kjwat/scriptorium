@@ -16,12 +16,6 @@ HOSTNAME_OVERRIDE=${TAILSCALE_HOSTNAME:-}
 NONINTERACTIVE=${SCRIPTORIUM_NONINTERACTIVE:-0}
 unset TAILSCALE_AUTH_KEY
 
-if [[ -n ${SCRIPTORIUM_TAILSCALE_OS_RELEASE:-} ]]; then
-    OS_RELEASE=$SCRIPTORIUM_TAILSCALE_OS_RELEASE
-else
-    OS_RELEASE=$SYSTEM_ROOT/etc/os-release
-fi
-
 WORK_DIR=$(mktemp -d "${TMPDIR:-/tmp}/scriptorium-tailscale.XXXXXX")
 chmod 0700 "$WORK_DIR"
 cleanup() {
@@ -59,153 +53,6 @@ root_path() {
     printf '%s%s\n' "$SYSTEM_ROOT" "$1"
 }
 
-release_value() {
-    local wanted=$1
-
-    [[ -r $OS_RELEASE ]] || return 0
-    awk -F= -v wanted="$wanted" '
-        $1 == wanted {
-            value = substr($0, index($0, "=") + 1)
-            if (value ~ /^".*"$/ || value ~ /^\047.*\047$/)
-                value = substr(value, 2, length(value) - 2)
-            print tolower(value)
-            exit
-        }
-    ' "$OS_RELEASE"
-}
-
-install_root_file_if_changed() {
-    local source=$1 target=$2 mode=$3 installed_mode
-
-    installed_mode=$(run_as_root stat -c '%a' "$target" 2>/dev/null || true)
-    if [[ $installed_mode == "$mode" ]] && run_as_root cmp -s "$source" "$target"; then
-        return 0
-    fi
-    run_as_root install -m "$mode" -o root -g root "$source" "$target"
-}
-
-download() {
-    local url=$1 output=$2
-
-    curl --connect-timeout 5 --max-time 15 --fail --silent --show-error --location --output "$output" "$url"
-    [[ -s $output ]] || die "downloaded an empty file from $url"
-}
-
-install_tailscale_debian() {
-    local distro codename id id_like ubuntu_codename version_codename
-    local base key_target list_target expected_line
-    local -a repository_lines=()
-
-    id=$(release_value ID)
-    id_like=$(release_value ID_LIKE)
-    ubuntu_codename=$(release_value UBUNTU_CODENAME)
-    version_codename=$(release_value VERSION_CODENAME)
-
-    case $id in
-        ubuntu)
-            distro=ubuntu
-            codename=${ubuntu_codename:-$version_codename}
-            ;;
-        debian)
-            distro=debian
-            codename=$version_codename
-            ;;
-        *)
-            if [[ -n $ubuntu_codename ]] &&
-               [[ " $id_like " == *" ubuntu " || " $id_like " == *" debian " ]]; then
-                distro=ubuntu
-                codename=$ubuntu_codename
-            else
-                die "the official Tailscale APT repository is unknown for ${id:-this distribution}"
-            fi
-            ;;
-    esac
-    [[ $codename =~ ^[a-z0-9][a-z0-9-]*$ ]] ||
-        die "could not determine a safe Debian/Ubuntu release codename"
-
-    base=https://pkgs.tailscale.com/stable/$distro
-    download "$base/$codename.noarmor.gpg" \
-        "$WORK_DIR/tailscale-archive-keyring.gpg"
-    download "$base/$codename.tailscale-keyring.list" \
-        "$WORK_DIR/tailscale.list"
-
-    mapfile -t repository_lines < <(
-        sed -e '/^[[:space:]]*#/d' -e '/^[[:space:]]*$/d' \
-            "$WORK_DIR/tailscale.list"
-    )
-    expected_line="deb [signed-by=/usr/share/keyrings/tailscale-archive-keyring.gpg] $base $codename main"
-    ((${#repository_lines[@]} == 1)) && [[ ${repository_lines[0]} == "$expected_line" ]] ||
-        die "the downloaded Tailscale APT repository definition was not recognized"
-
-    key_target=$(root_path /usr/share/keyrings/tailscale-archive-keyring.gpg)
-    list_target=$(root_path /etc/apt/sources.list.d/tailscale.list)
-    run_as_root install -d -m 0755 \
-        "$(root_path /usr/share/keyrings)" "$(root_path /etc/apt/sources.list.d)"
-    install_root_file_if_changed \
-        "$WORK_DIR/tailscale-archive-keyring.gpg" "$key_target" 644
-    install_root_file_if_changed "$WORK_DIR/tailscale.list" "$list_target" 644
-    run_as_root env DEBIAN_FRONTEND=noninteractive LC_ALL=C apt-get update
-    run_as_root env DEBIAN_FRONTEND=noninteractive LC_ALL=C \
-        apt-get install -y tailscale
-}
-
-render_expected_rpm_repository() {
-    local distro=$1 release_path=$2 output=$3
-
-    printf '%s\n' \
-        '[tailscale-stable]' \
-        'name=Tailscale stable' \
-        "baseurl=https://pkgs.tailscale.com/stable/$distro/$release_path/\$basearch" \
-        'enabled=1' \
-        'type=rpm' \
-        'repo_gpgcheck=1' \
-        'gpgcheck=1' \
-        "gpgkey=https://pkgs.tailscale.com/stable/$distro/$release_path/repo.gpg" \
-        > "$output"
-}
-
-install_tailscale_fedora() {
-    local url target
-
-    url=https://pkgs.tailscale.com/stable/fedora/tailscale.repo
-    download "$url" "$WORK_DIR/tailscale.repo"
-    render_expected_rpm_repository fedora '' "$WORK_DIR/expected.repo"
-    # The generic Fedora repository omits the empty path component.
-    sed -i 's|fedora//|fedora/|g' "$WORK_DIR/expected.repo"
-    cmp -s "$WORK_DIR/tailscale.repo" "$WORK_DIR/expected.repo" ||
-        die "the downloaded Tailscale Fedora repository definition was not recognized"
-    target=$(root_path /etc/yum.repos.d/tailscale.repo)
-    run_as_root install -d -m 0755 "$(root_path /etc/yum.repos.d)"
-    install_root_file_if_changed "$WORK_DIR/tailscale.repo" "$target" 644
-    run_as_root env LC_ALL=C dnf install -y tailscale
-}
-
-install_tailscale_suse() {
-    local distro_id release_path target url version_id
-
-    distro_id=$(release_value ID)
-    version_id=$(release_value VERSION_ID)
-    case $distro_id in
-        opensuse-tumbleweed | opensuse-slowroll) release_path=tumbleweed ;;
-        opensuse-leap | sles)
-            [[ $version_id =~ ^[0-9]+([.][0-9]+)?$ ]] ||
-                die "could not determine a safe openSUSE/SLES release version"
-            release_path=leap/$version_id
-            ;;
-        *) die "the official Tailscale repository is unknown for ${distro_id:-this SUSE release}" ;;
-    esac
-    url=https://pkgs.tailscale.com/stable/opensuse/$release_path/tailscale.repo
-    download "$url" "$WORK_DIR/tailscale.repo"
-    render_expected_rpm_repository opensuse "$release_path" "$WORK_DIR/expected.repo"
-    cmp -s "$WORK_DIR/tailscale.repo" "$WORK_DIR/expected.repo" ||
-        die "the downloaded Tailscale openSUSE repository definition was not recognized"
-    target=$(root_path /etc/zypp/repos.d/tailscale.repo)
-    run_as_root install -d -m 0755 "$(root_path /etc/zypp/repos.d)"
-    install_root_file_if_changed "$WORK_DIR/tailscale.repo" "$target" 644
-    run_as_root env LC_ALL=C zypper --non-interactive refresh
-    run_as_root env LC_ALL=C zypper --non-interactive install tailscale
-}
-
 find_brew() {
     local candidate
 
@@ -222,32 +69,9 @@ find_brew() {
 }
 
 install_tailscale() {
-    local brew_bin
-
-    case $FAMILY in
-        debian) install_tailscale_debian ;;
-        fedora) install_tailscale_fedora ;;
-        arch)
-            run_as_root env LC_ALL=C pacman -Syu --needed --noconfirm tailscale
-            ;;
-        alpine)
-            run_as_root env LC_ALL=C apk add tailscale
-            ;;
-        void)
-            run_as_root env LC_ALL=C xbps-install -Sy tailscale
-            ;;
-        suse) install_tailscale_suse ;;
-        freebsd)
-            run_as_root env LC_ALL=C pkg update
-            run_as_root env LC_ALL=C pkg install -y tailscale
-            ;;
-        macos)
-            brew_bin=$(find_brew || true)
-            [[ -n $brew_bin ]] || die "Homebrew is required to install Tailscale on macOS"
-            env LC_ALL=C "$brew_bin" install tailscale
-            ;;
-        *) die "automatic Tailscale installation does not support platform family: $FAMILY" ;;
-    esac
+    # Use only repositories the administrator already configured. Installing a
+    # VPN client must not rewrite APT/RPM sources or refresh a rolling system.
+    "$ROOT/install-missing-packages.sh" "$FAMILY" tailscale
     hash -r
 }
 

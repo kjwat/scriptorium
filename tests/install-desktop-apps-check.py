@@ -55,7 +55,7 @@ with tempfile.TemporaryDirectory(prefix='scriptorium-desktop-') as temporary:
                                     env=env, capture_output=True, text=True)
             assert result.returncode == 0, result.stderr
             recorded = [json.loads(line) for line in calls.read_text().splitlines()]
-            player_args = ['--no-deps', '--headless-only'] if system == 'Darwin' else ['--no-deps']
+            player_args = ['--no-deps', '--system-ffmpeg', '--headless-only'] if system == 'Darwin' else ['--no-deps', '--system-ffmpeg']
             expected_calls = [['simpleplay', player_args, unattended]]
             if system != 'Darwin':
                 expected_calls.append(['simplepdf', ['--no-deps'], unattended])
