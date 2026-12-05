@@ -3,8 +3,8 @@ set -euo pipefail
 
 # Linux integration acceptance test: run the real build and installer with
 # no network interfaces/routes, a silent Tailscale CLI, and unreachable Git.
-# Only service-manager/reminder activation is stubbed; compilation, payload
-# installation, dependency checks and verification use the actual scripts.
+# The test requires installed build/runtime dependencies. It records any APT
+# invocation and stubs service activation. Builds and payload checks are real.
 repo=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 suite=${SIMPLESUITE_SOURCE_DIR:-$repo/../simplesuite}
 work=$(mktemp -d "${TMPDIR:-/tmp}/scriptorium-offline-workflow.XXXXXX")
@@ -70,6 +70,15 @@ exit 0
 STUB
     chmod 755 "$work/bin/$program"
 done
+for program in apt apt-get; do
+    cat >"$work/bin/$program" <<'STUB'
+#!/bin/sh
+printf '%s %s\n' "${0##*/}" "$*" >>"$OFFLINE_WORK/apt-calls"
+echo 'The offline workflow test requires provisioned dependencies.' >&2
+exit 1
+STUB
+    chmod 755 "$work/bin/$program"
+done
 cat >"$work/bin/tailscale" <<'STUB'
 #!/bin/sh
 exec sleep 30
@@ -118,7 +127,12 @@ timeout -k 2 300 ./install.sh >"$OFFLINE_WORK/install.log" 2>&1
 grep -q 'building the existing local checkout' "$OFFLINE_WORK/install.log"
 grep -q 'preserving enrollment and deferring connection' "$OFFLINE_WORK/install.log"
 grep -q 'Done. The Scriptorium is installed.' "$OFFLINE_WORK/install.log"
-printf '%s\n' 'OK ./install.sh completed with unreachable Git, Tailscale and remote servers'
+if [[ -s "$OFFLINE_WORK/apt-calls" ]]; then
+    cat "$OFFLINE_WORK/apt-calls" >&2
+    exit 1
+fi
+./scripts/verify-installed-programs.sh
+printf '%s\n' 'OK ./install.sh completed without APT or remote services'
 . "$SIMPLESUITE_DIR/program-manifest.sh"
 while IFS=: read -r short full; do
     for directory in "$HOME/.local/bin" "$SIMPLESUITE_SYSTEM_BIN_DIR"; do

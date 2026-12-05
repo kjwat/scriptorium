@@ -208,7 +208,7 @@ case "$(uname -s)" in
         printf '%s\n' yes >"$HOME/macos-build-ran"
         ;;
     Linux)
-        [ "${SIMPLESUITE_INSTALL_PACKAGES:-}" = auto ]
+        [ "${SIMPLESUITE_INSTALL_PACKAGES:-}" = 0 ]
         if [ "${SIMPLESUITE_INSTALL_SIMPLESERVE:-}" = 1 ]; then
             case "${SIMPLESUITE_NETWORK_ROLE:-}" in
                 client | server) ;;

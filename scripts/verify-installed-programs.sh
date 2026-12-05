@@ -43,7 +43,7 @@ for program in $desktop simpleplay-core; do
     case $program in
         simpleterm) directory=${SIMPLETERM_BUILD_DIR:-$suite/build} ;;
         simplepdf) directory=${SIMPLEPDF_BUILD_DIR:-$suite/build} ;;
-        *) directory=${SIMPLEPLAY_BUILD_DIR:-$suite/build} ;;
+        *) directory=${SIMPLEPLAY_BUILD_DIR:-$suite/build}/system-ffmpeg ;;
     esac
     case $directory in /*) ;; *) directory=$suite/$directory ;; esac
     verify_file "$directory/$program" "$bindir/$program"

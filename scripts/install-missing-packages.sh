@@ -39,6 +39,11 @@ if [ "${1-}" = --apt-hook ]; then
     done
     [ "$config_end" = 1 ] || die 'truncated APT transaction header.'
     snapshot > "$work/current"
+    # Another process can install a previously missing package between the
+    # simulation and the point where APT acquires its transaction lock.
+    if [ ! -f "$work/hook-ran" ] && ! cmp -s "$work/before" "$work/current"; then
+        die 'package state changed after simulation; rerun the installer.'
+    fi
     awk '
         FILENAME==ARGV[1] { if ($4 == "installed") original[$1 ":" $3]=$2; next }
         $4 == "installed" { current[$1 ":" $3]=$2 }
@@ -56,7 +61,7 @@ if [ "${1-}" = --apt-hook ]; then
         actions=$((actions + 1))
         # No action at all is allowed against a package present at entry, even
         # a same-version reinstall or an unrelated pending configuration.
-        if awk -v p="$package" '$1==p && $4=="installed" {found=1} END {exit !found}' "$work/before"; then
+        if awk -v p="$package" '$1==p && $4=="installed" {found=1} END {exit !found}' "$work/current"; then
             die "APT would alter existing package $package ($old -> $new; $action)."
         fi
         [ "$action" != '**REMOVE**' ] && [ "$new" != - ] || die "APT would remove $package."

@@ -7,8 +7,8 @@ this audit. Validation used mocks and real APT/dpkg in disposable roots.
 
 ## Transaction policy
 
-All dependency installation goes through `scripts/install-missing-packages.sh`;
-SimpleSuite ships the same implementation as `install-missing-packages.sh`.
+Scriptorium routes dependency installation through `scripts/install-missing-packages.sh`.
+Standalone SimpleSuite has its own copy of the guard.
 
 On Ubuntu/Debian it filters installed packages, checks for unfinished dpkg work,
 and simulates the complete missing-package transaction. It refuses upgrades,
@@ -20,7 +20,8 @@ automatic repository refresh, persistent package hold, or autoremove.
 Execution selects the reviewed versions and architectures, with recommendations,
 suggestions and automatic removal disabled. A protocol-3 APT hook revalidates the
 actual transaction under APT's lock, before any existing debconf preconfiguration
-hooks. It checks that original installed versions remain unchanged, rejects
+hooks. It compares the package snapshot again before the first unpack, checks the
+original installed versions, rejects
 unreviewed actions, and inspects every archive and maintainer script before dpkg.
 It refuses protected font/theme paths, known rendering/appearance commands and
 payload files that would overwrite existing files. Existing administrator hooks
@@ -108,10 +109,10 @@ remain application data for MIDI playback.
 ## Validation
 
 - `python3 tests/package-safety-check.py`: safe missing-only execution, no-op with
-  installed inputs, 25 refused simulated/commit-time scenarios, protected packages,
+  installed inputs, 26 refused simulated/commit-time scenarios, protected packages,
   preserved preconfiguration-hook ordering and refusal by other manager families.
 - `python3 tests/package-safety-apt-check.py`: real APT/dpkg in disposable roots;
-  safe SDK plus transitive runtime installed; installed-package upgrade conflict,
+  safe SDK plus transitive runtime installed; empty indexes, installed-package upgrade conflict,
   font payload and font-cache maintainer script refused; existing package preserved.
 - Desktop install phase, portability/daemon defaults, client/server role setup,
   shell syntax and whitespace checks.

@@ -576,7 +576,7 @@ case "$family" in
         ;;
     alpine)
         # Provision unavailable stable dependencies separately; never enable testing.
-        desktop_packages='gdk-pixbuf-dev gtk+3.0-dev evince-dev vte3-dev pcre2-dev desktop-file-utils ffmpeg ffmpeg-dev nodejs cairo-dev sdl2-dev libass-dev fluidsynth-dev json-glib-dev soundfont-timgm'
+        desktop_packages='gdk-pixbuf-dev gtk+3.0-dev evince-dev vte3-dev pcre2-dev desktop-file-utils ffmpeg ffmpeg-dev nodejs cairo-dev sdl2-dev libass-dev fluidsynth-dev libsidplayfp-dev json-glib-dev soundfont-timgm'
         ;;
     fedora)
         fedora_ffmpeg_devel=ffmpeg-free-devel

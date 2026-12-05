@@ -61,6 +61,7 @@ with tempfile.TemporaryDirectory(prefix='scriptorium-native-apt-') as tmp:
     for scenario, requested, success in (
             ('safe', 'fixture-sdk', True),
             ('conflict', 'fixture-conflict', False),
+            ('empty-index', 'fixture-sdk', False),
             ('font-files', 'fixture-data', False),
             ('font-script', 'fixture-postinst', False)):
         case = base / scenario
@@ -104,17 +105,22 @@ Debug::NoLocking "true";
             'id': '#!/bin/sh\nprintf "0\\n"\n',
             'dpkg': f'#!/bin/sh\nexec {tools["dpkg"]} --root={system} --log={case / "dpkg.log"} --force-not-root "$@"\n',
             'dpkg-query': f'#!/bin/sh\nexec {tools["dpkg-query"]} --admindir={database} "$@"\n',
-            'apt-get': f'#!/bin/sh\nexec {tools["apt-get"]} "$@"\n',
+            'apt-get': f'#!/bin/sh\nprintf "%s\\n" "$1" >> "{case / "apt-calls"}"\nexec {tools["apt-get"]} "$@"\n',
         }
         for name, text in scripts.items():
             target = binary / name
             target.write_text(text)
             target.chmod(0o755)
         env = dict(os.environ, APT_CONFIG=str(apt_config), PATH=f'{binary}:/usr/bin:/bin')
-        command([str(binary / 'apt-get'), 'update'], env=env)
+        if scenario != 'empty-index':
+            command([tools['apt-get'], 'update'], env=env)
         result = subprocess.run(['sh', str(GUARD), 'debian', requested], env=env,
                                 text=True, capture_output=True, timeout=45)
         assert (result.returncode == 0) == success, (scenario, result.stdout, result.stderr)
+        assert (case / 'apt-calls').read_text().splitlines() == ['install'] * (
+            1 if scenario in ('empty-index', 'conflict') else 2), scenario
+        if scenario == 'empty-index':
+            assert 'Unable to locate package fixture-sdk' in result.stdout + result.stderr
         assert existing.read_text() == 'preserve existing content'
         versions = command([str(binary / 'dpkg-query'), '-W', '-f=${Package} ${Version}\n'], env=env)
         assert 'existing 1.0\n' in versions and 'existing 2.0' not in versions

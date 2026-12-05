@@ -5,4 +5,5 @@ python3 py3-gobject3 webkit2gtk-4.1 nodejs
 isync msmtp calcurse links curl ca-certificates rsync dcron
 lsp-plugins-lv2
 gtk+3.0-dev evince-dev vte3-dev pcre2-dev desktop-file-utils ffmpeg ffmpeg-dev cairo-dev sdl2-dev libass-dev fluidsynth-dev json-glib-dev soundfont-timgm
-# Calibre and libsidplayfp must be provisioned separately from an isolated builder.
+# Provision these from an isolated builder when absent from stable repositories.
+calibre libsidplayfp-dev

@@ -36,42 +36,7 @@ while (($#)); do
     shift
 done
 printf '%s\n' "$url" >> "$FAKE_CURL_LOG"
-case $url in
-    *.noarmor.gpg)
-        printf '%s\n' fixture-signing-key > "$output"
-        ;;
-    *.tailscale-keyring.list)
-        printf '%s\n' \
-            '# Tailscale packages for debian trixie' \
-            'deb [signed-by=/usr/share/keyrings/tailscale-archive-keyring.gpg] https://pkgs.tailscale.com/stable/debian trixie main' \
-            > "$output"
-        ;;
-    */fedora/tailscale.repo)
-        cat > "$output" <<'REPO'
-[tailscale-stable]
-name=Tailscale stable
-baseurl=https://pkgs.tailscale.com/stable/fedora/$basearch
-enabled=1
-type=rpm
-repo_gpgcheck=1
-gpgcheck=1
-gpgkey=https://pkgs.tailscale.com/stable/fedora/repo.gpg
-REPO
-        ;;
-    */opensuse/tumbleweed/tailscale.repo)
-        cat > "$output" <<'REPO'
-[tailscale-stable]
-name=Tailscale stable
-baseurl=https://pkgs.tailscale.com/stable/opensuse/tumbleweed/$basearch
-enabled=1
-type=rpm
-repo_gpgcheck=1
-gpgcheck=1
-gpgkey=https://pkgs.tailscale.com/stable/opensuse/tumbleweed/repo.gpg
-REPO
-        ;;
-    *) exit 2 ;;
-esac
+exit 2  # Installer must use the configured package sources.
 EOF
 
 cat > "$FAKE_BIN/install" <<'EOF'
@@ -126,10 +91,15 @@ cat > "$FAKE_BIN/apt-get" <<'EOF'
 #!/bin/bash
 set -euo pipefail
 printf '%s\n' "$*" >> "$FAKE_APT_LOG"
-if [[ " $* " == *' install '* && " $* " == *' tailscale '* ]]; then
-    cp "$FAKE_TAILSCALE_TEMPLATE" "$FAKE_BIN/tailscale"
-    chmod 0755 "$FAKE_BIN/tailscale"
-fi
+exit 2
+EOF
+
+cat > "$FAKE_BIN/dpkg-query" <<'EOF'
+#!/bin/bash
+set -eu
+[[ $* == '-W -f=${db:Status-Status} tailscale' ]]
+printf '%s\n' "$*" >> "$FAKE_QUERY_LOG"
+printf installed
 EOF
 
 cat > "$FAKE_BIN/systemctl" <<'EOF'
@@ -150,12 +120,13 @@ cat > "$FAKE_BIN/package-manager" <<'EOF'
 #!/bin/bash
 set -euo pipefail
 printf '%s\t%s\n' "$(basename "$0")" "$*" >> "$FAKE_PACKAGE_LOG"
-if [[ " $* " == *' tailscale '* ]]; then
-    cp "$FAKE_TAILSCALE_TEMPLATE" "$FAKE_BIN/tailscale"
-    chmod 0755 "$FAKE_BIN/tailscale"
-fi
+case "$(basename "$0"):$*" in
+    'rpm:-q --whatprovides tailscale'|'pacman:-Q tailscale'|'apk:info -e tailscale'|\
+    'xbps-query:tailscale'|'pkg:info -e tailscale') exit 0 ;;
+    *) exit 2 ;;
+esac
 EOF
-for package_manager in dnf pacman apk xbps-install zypper pkg; do
+for package_manager in rpm dnf pacman apk xbps-query xbps-install zypper pkg; do
     ln -s package-manager "$FAKE_BIN/$package_manager"
 done
 
@@ -219,9 +190,8 @@ cat > "$FAKE_BIN/brew" <<'EOF'
 set -euo pipefail
 printf 'brew\t%s\n' "$*" >> "$FAKE_PACKAGE_LOG"
 case ${1:-} in
-    install)
-        cp "$FAKE_TAILSCALE_TEMPLATE" "$FAKE_BIN/tailscale"
-        chmod 0755 "$FAKE_BIN/tailscale"
+    list)
+        [[ ${HOMEBREW_NO_AUTO_UPDATE:-} == 1 && $2 == tailscale ]]
         ;;
     services)
         [[ ${2:-} == start && ${3:-} == tailscale ]]
@@ -243,7 +213,11 @@ AUTH_FILE=$TEST_ROOT/auth.key
 printf '%s\n' 'tskey-auth-fixture' > "$AUTH_FILE"
 chmod 0600 "$AUTH_FILE"
 
+cp "$TEST_ROOT/tailscale-template" "$FAKE_BIN/tailscale"
+export FAKE_QUERY_LOG="$TEST_ROOT/query.log"
 export FAKE_APT_LOG="$APT_LOG"
+: > "$APT_LOG"
+: > "$CURL_LOG"
 export FAKE_BIN
 export FAKE_CURL_LOG="$CURL_LOG"
 export FAKE_EXPECTED_AUTH_KEY=tskey-auth-fixture
@@ -263,10 +237,8 @@ SCRIPTORIUM_TAILSCALE_TEST_MODE=1 \
 TAILSCALE_AUTH_KEY_FILE="$AUTH_FILE" \
     "$SOURCE_ROOT/scripts/setup-tailscale.sh" > "$TEST_ROOT/first.out"
 
-grep -q '^update$' "$APT_LOG"
-grep -q '^install -y tailscale$' "$APT_LOG"
-grep -q '/stable/debian/trixie.noarmor.gpg$' "$CURL_LOG"
-grep -q '/stable/debian/trixie.tailscale-keyring.list$' "$CURL_LOG"
+[[ $(wc -l < "$FAKE_QUERY_LOG") -eq 1 ]]
+[[ ! -s $APT_LOG && ! -s $CURL_LOG ]]
 grep -q '^up --accept-dns=false --timeout=10s --auth-key=file:' "$UP_LOG"
 if grep -q 'tskey-auth-fixture' "$UP_LOG" "$TEST_ROOT/first.out"; then
     printf 'tailscale-bootstrap-check: auth key leaked into output or argv log\n' >&2
@@ -275,11 +247,9 @@ fi
 grep -q 'Tailscale connected at 100.100.10.20' "$TEST_ROOT/first.out"
 test -f "$SYSTEMD_STATE/enabled"
 test -f "$SYSTEMD_STATE/active"
-test "$(stat -c '%a' "$SYSTEM_ROOT/usr/share/keyrings/tailscale-archive-keyring.gpg")" = 644
-test "$(stat -c '%a' "$SYSTEM_ROOT/etc/apt/sources.list.d/tailscale.list")" = 644
+[[ ! -e $SYSTEM_ROOT/usr/share/keyrings/tailscale-archive-keyring.gpg ]]
+[[ ! -e $SYSTEM_ROOT/etc/apt/sources.list.d/tailscale.list ]]
 
-apt_lines=$(wc -l < "$APT_LOG")
-curl_lines=$(wc -l < "$CURL_LOG")
 up_lines=$(wc -l < "$UP_LOG")
 service_mutations=$(grep -Ec '^(enable|start) ' "$SYSTEMCTL_LOG")
 PATH="$FAKE_BIN:/usr/bin:/bin" \
@@ -290,8 +260,8 @@ SCRIPTORIUM_TAILSCALE_SYSTEM_ROOT="$SYSTEM_ROOT" \
 SCRIPTORIUM_TAILSCALE_TEST_MODE=1 \
 TAILSCALE_AUTH_KEY_FILE="$AUTH_FILE" \
     "$SOURCE_ROOT/scripts/setup-tailscale.sh" > "$TEST_ROOT/second.out"
-test "$(wc -l < "$APT_LOG")" -eq "$apt_lines"
-test "$(wc -l < "$CURL_LOG")" -eq "$curl_lines"
+[[ $(wc -l < "$FAKE_QUERY_LOG") -eq 1 ]]
+[[ ! -s $APT_LOG && ! -s $CURL_LOG ]]
 test "$(wc -l < "$UP_LOG")" -eq "$up_lines"
 test "$(grep -Ec '^(enable|start) ' "$SYSTEMCTL_LOG")" -eq "$service_mutations"
 grep -q 'preserving its identity and preferences' "$TEST_ROOT/second.out"
@@ -338,7 +308,7 @@ run_platform_case() {
     if [[ $init == runit ]]; then
         mkdir -p "$case_system/etc/sv/tailscaled"
     fi
-    rm -f "$FAKE_BIN/tailscale" "$case_root/tailscale-active"
+    rm -f "$case_root/tailscale-active"
     : > "$case_root/package.log"
     : > "$case_root/service.log"
     : > "$case_root/up.log"
@@ -368,6 +338,7 @@ run_platform_case() {
     TAILSCALE_AUTH_KEY_FILE="$AUTH_FILE" \
         "$SOURCE_ROOT/scripts/setup-tailscale.sh" > "$case_output"
 
+    [[ ! -s $case_root/curl.log ]]
     grep -Eq "$package_pattern" "$case_root/package.log"
     if [[ -n $service_pattern ]]; then
         grep -Eq "$service_pattern" "$case_root/service.log"
@@ -377,19 +348,19 @@ run_platform_case() {
 }
 
 run_platform_case fedora systemd Linux 'ID=fedora' \
-    '^dnf[[:space:]]+install -y tailscale$' '^start tailscaled.service$'
+    '^rpm[[:space:]]+-q --whatprovides tailscale$' '^start tailscaled.service$'
 run_platform_case arch systemd Linux 'ID=arch' \
-    '^pacman[[:space:]]+-Syu --needed --noconfirm tailscale$' '^start tailscaled.service$'
+    '^pacman[[:space:]]+-Q tailscale$' '^start tailscaled.service$'
 run_platform_case alpine openrc Linux 'ID=alpine' \
-    '^apk[[:space:]]+add tailscale$' '^rc-service[[:space:]]+tailscale start$'
+    '^apk[[:space:]]+info -e tailscale$' '^rc-service[[:space:]]+tailscale start$'
 run_platform_case void runit Linux 'ID=void' \
-    '^xbps-install[[:space:]]+-Sy tailscale$' '^sv[[:space:]]+up tailscaled$'
+    '^xbps-query[[:space:]]+tailscale$' '^sv[[:space:]]+up tailscaled$'
 run_platform_case suse systemd Linux 'ID=opensuse-tumbleweed' \
-    '^zypper[[:space:]]+--non-interactive install tailscale$' '^start tailscaled.service$'
+    '^rpm[[:space:]]+-q --whatprovides tailscale$' '^start tailscaled.service$'
 run_platform_case freebsd freebsd FreeBSD 'ID=freebsd' \
-    '^pkg[[:space:]]+install -y tailscale$' '^service[[:space:]]+tailscaled start$'
+    '^pkg[[:space:]]+info -e tailscale$' '^service[[:space:]]+tailscaled start$'
 run_platform_case macos macbrew Darwin 'ID=macos' \
-    '^brew[[:space:]]+install tailscale$' ''
+    '^brew[[:space:]]+list tailscale$' ''
 grep -q '^brew[[:space:]]\+services start tailscale$' \
     "$TEST_ROOT/matrix-macos/package.log"
 
@@ -422,4 +393,4 @@ for hanging in 0 1; do
     test "$(wc -l < "$FAKE_UP_LOG")" -eq "$before_up"
 done
 
-printf 'OK Tailscale installs, enrolls, and preserves active nodes across every Trident platform\n'
+printf 'OK Tailscale reuses installed packages, enrolls, and preserves active nodes across every Trident platform\n'

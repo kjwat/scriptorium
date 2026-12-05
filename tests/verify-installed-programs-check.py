@@ -28,7 +28,11 @@ simplesuite_desktop_aliases() { printf '%s\\n' term:simpleterm play:simpleplay p
     sha = subprocess.check_output(['git', '-C', str(suite), 'rev-parse', 'HEAD'], text=True).strip()
     for name in ('simplewords', 'simplebook', 'simplebook-mobi', 'simplechange',
                  'simplepdf', 'simpleterm', 'simpleplay', 'simpleplay-core'):
-        path = suite / 'build' / name
+        directory = suite / 'build'
+        if name in ('simpleplay', 'simpleplay-core'):
+            directory = directory / 'system-ffmpeg'
+            directory.mkdir(exist_ok=True)
+        path = directory / name
         path.write_text(f'#!/bin/sh\necho "simplewords {sha}"\n' if name == 'simplewords'
                         else '#!/bin/sh\n# ' + name + '\nexit 0\n')
         path.chmod(0o755)

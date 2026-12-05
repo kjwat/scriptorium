@@ -11,7 +11,7 @@ home=$tmp/home
 pkg_log=$tmp/pkg.log
 js_ready=$tmp/simplebrowse-js-ready
 mkdir -p "$fixture/scripts" "$fake_bin" "$home"
-cp "$repo/scripts/install-packages.sh" \
+cp "$repo/scripts/install-missing-packages.sh" "$repo/scripts/install-packages.sh" \
     "$repo/scripts/resolve-simpleserve-role.sh" "$fixture/scripts/"
 
 cat >"$fixture/scripts/detect-platform.sh" <<'EOF'
@@ -33,15 +33,10 @@ cat >"$fake_bin/pkg" <<'EOF'
 #!/bin/sh
 set -eu
 case "${1-}" in
-    update)
-        printf '%s\n' update >>"$FAKE_PKG_LOG"
-        ;;
-    install)
-        printf '%s\n' "$*" >>"$FAKE_PKG_LOG"
-        : >"$FAKE_JS_READY"
-        ;;
     info)
-        exit 0
+        [ "$2" = -e ]
+        printf '%s\n' "$*" >>"$FAKE_PKG_LOG"
+        [ "$3" != webkit2-gtk_41 ] || [ -f "$FAKE_JS_READY" ]
         ;;
     *)
         echo "unexpected pkg arguments: $*" >&2
@@ -82,29 +77,27 @@ for utility in awk chmod cmp dirname env grep id mktemp rm sed stat tee; do
 done
 find "$fixture/scripts" "$fake_bin" -type f -exec chmod 755 {} +
 
-HOME="$home" FAKE_PKG_LOG="$pkg_log" FAKE_JS_READY="$js_ready" \
+if HOME="$home" FAKE_PKG_LOG="$pkg_log" FAKE_JS_READY="$js_ready" \
 PATH="$fake_bin" SIMPLESUITE_NETWORK_ROLE=server \
-    "$fixture/scripts/install-packages.sh" >"$tmp/install.log" 2>&1
-
-grep -q '^update$' "$pkg_log"
+    "$fixture/scripts/install-packages.sh" >"$tmp/install.log" 2>&1; then
+    echo 'Missing FreeBSD dependencies were accepted' >&2
+    exit 1
+fi
+grep -q 'Missing: webkit2-gtk_41' "$tmp/install.log"
 for package_name in calibre libreoffice djvulibre devel/py-pygobject webkit2-gtk_41 avahi-app e2fsprogs sudo fzf \
     gtk3 evince vte3 pcre2 ffmpeg sdl2 libass fluidsynth libsidplayfp json-glib fluid-soundfont; do
-    grep -Eq "^install -y .*(^|[[:space:]])${package_name}([[:space:]]|$)" \
-        "$pkg_log" || {
-        echo "freebsd-package-bootstrap-check: pkg transaction omitted $package_name" >&2
-        exit 1
-    }
+    grep -qxF "info -e $package_name" "$pkg_log"
 done
-grep -q 'Package dependency installation verified' "$tmp/install.log"
-
+if grep -v '^info -e ' "$pkg_log"; then exit 1; fi
+touch "$js_ready"
 : >"$pkg_log"
 HOME="$home" FAKE_PKG_LOG="$pkg_log" FAKE_JS_READY="$js_ready" \
 PATH="$fake_bin" SIMPLESUITE_NETWORK_ROLE=server \
     "$fixture/scripts/install-packages.sh" >"$tmp/recheck.log" 2>&1
-[ ! -s "$pkg_log" ] || {
+[ "$(cat "$pkg_log")" = "info -e gvfs" ] || {
     echo 'freebsd-package-bootstrap-check: verified runtime triggered another pkg transaction' >&2
     exit 1
 }
 grep -q 'Package dependencies already present' "$tmp/recheck.log"
 
-echo 'OK FreeBSD installs and verifies SimpleBrowse JavaScript and Trident dependencies'
+echo 'OK FreeBSD reports missing packages and reuses provisioned SimpleBrowse JavaScript and Trident dependencies'

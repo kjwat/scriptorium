@@ -22,6 +22,8 @@ elif name == 'dpkg':
 elif name == 'dpkg-query':
     if args[-1].startswith('-f='):
         for package in installed: print(package, '1.0', 'amd64', 'installed')
+        if scenario == 'race-installed-sdk' and pathlib.Path(os.environ['RACE']).exists():
+            print('missing-sdk 0.9 amd64 installed')
     elif args[-1] in installed: print('installed', end='')
     else: sys.exit(1)
 elif name == 'apt-config':
@@ -71,6 +73,9 @@ elif name == 'apt-get':
         if scenario == 'skip-hook': sys.exit(0)
         package, old, new = 'missing-sdk', '-', '1.0'
         if scenario == 'race-existing': package, old, new = 'libdrm2', '1.0', '2.0'
+        if scenario == 'race-installed-sdk':
+            pathlib.Path(os.environ['RACE']).touch()
+            old = '0.9'
         if scenario == 'race-new': package = 'unreviewed'
         if scenario == 'race-version': new = '2.0'
         action = '/tmp/fixture.deb'
@@ -104,10 +109,12 @@ with tempfile.TemporaryDirectory(prefix='scriptorium-package-safety-') as tmp:
     calls, committed = base / 'calls', base / 'committed'
 
     def run(scenario='safe', family='debian', packages=('existing', 'missing-sdk')):
+        race = base / 'raced'
+        race.unlink(missing_ok=True)
         calls.unlink(missing_ok=True)
         committed.unlink(missing_ok=True)
         env = dict(os.environ, PATH=f'{binary}:/usr/bin:/bin', CALLS=str(calls),
-                   COMMITTED=str(committed), SCENARIO=scenario)
+                   COMMITTED=str(committed), RACE=str(race), SCENARIO=scenario)
         result = subprocess.run(['sh', str(GUARD), family, *packages], env=env,
                                 capture_output=True, text=True, timeout=15)
         recorded = [json.loads(line) for line in calls.read_text().splitlines()] if calls.exists() else []
@@ -125,7 +132,7 @@ with tempfile.TemporaryDirectory(prefix='scriptorium-package-safety-') as tmp:
                            'existing-no-bracket', 'configure', 'transitive-font',
                            'transitive-freetype', 'transitive-theme', 'transitive-kernel',
                            'bad-summary', 'no-summary', 'solver-error', 'unfinished')
-    commit_refusals = ('race-existing', 'race-new', 'race-version', 'race-remove',
+    commit_refusals = ('race-existing', 'race-installed-sdk', 'race-new', 'race-version', 'race-remove',
                        'old-protocol', 'font-file', 'font-script', 'theme-file', 'skip-hook')
     for scenario in simulation_refusals + commit_refusals:
         result, recorded = run(scenario)
@@ -146,4 +153,5 @@ with tempfile.TemporaryDirectory(prefix='scriptorium-package-safety-') as tmp:
             assert result.returncode == 0, (family, result.stderr)
     for scenario in ('safe', 'upgrade', 'race-existing'):
         assert 'autoremove' not in '\n'.join(str(item) for item in run(scenario)[1])
-print('OK missing-only install; 25 unsafe plans/actions refused; protected packages; all manager families fail closed')
+print(f'OK missing-only install; {len(simulation_refusals + commit_refusals)} unsafe plans/actions refused; '
+      'protected packages; all manager families fail closed')

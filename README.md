@@ -349,9 +349,9 @@ normal installer does not run those audit phases or a test suite.
 GdkPixbuf's development/runtime package is included for SimpleVis wallpaper
 colors across desktop environments; this adds no installer audit phase.
 
-On macOS 14.2 or newer, the same `./install.sh` path validates the selected SDK,
-installs the Homebrew package set once, and hands the checkout to SimpleSuite's
-native Darwin build without repeating the package transaction. SimpleBrowse
+On macOS 14.2 or newer, the same `./install.sh` path validates the selected SDK
+and checks for the required Homebrew packages before starting SimpleSuite's
+native Darwin build. It lists missing packages for the owner to provision. SimpleBrowse
 uses WKWebView, SimpleFiles uses Disk Arbitration and Finder-compatible Trash,
 SimpleNet uses CoreWLAN, SimpleStats uses Mach and IOKit, SimpleVis uses a Core
 Audio process tap, and reminders use per-user launchd agents. No WebKitGTK or
@@ -417,11 +417,10 @@ unrelated user commands, and keeps the existing SimpleOS daemon at
 and `setup-server` are also installed in the system bin directory. SimpleCheck and SimpleTrident
 use that same directory and remove their legacy user-local copies after a
 successful install. Both dashboards are rebuilt on each install; the presence
-or timestamp of an old executable is not proof that it is current. Before
-reporting success, `scripts/verify-installed-programs.sh` compares all installed
+or timestamp of an old executable is not proof that it is current. To audit an
+installation, run `scripts/verify-installed-programs.sh`. It compares installed
 programs with their current build outputs, including the desktop programs and
-audio engine, and checks the installed revision records. It can also be run
-separately to audit an existing installation.
+audio engine, and checks the installed revision records.
 `~/.local/bin` remains available for personal utilities.
 
 On SimpleOS, development builds must also replace the corresponding commands

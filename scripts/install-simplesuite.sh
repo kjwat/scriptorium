@@ -314,7 +314,7 @@ if [ -n "$SIMPLESUITE_PROGRAM_FILTER" ]; then
             ;;
     esac
     case " $SIMPLESUITE_PROGRAM_FILTER " in
-        *' simplebook '*)
+        *' simplebook '* | *' simplechange '*)
             case " $SIMPLESUITE_PROGRAM_FILTER " in
                 *' simplebook-mobi '*) ;;
                 *) SIMPLESUITE_PROGRAM_FILTER="$SIMPLESUITE_PROGRAM_FILTER simplebook-mobi" ;;

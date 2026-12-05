@@ -60,21 +60,10 @@ case "${1-}" in
         mkdir -p "$prefix/lib/pkgconfig" "$prefix/share/pkgconfig"
         printf '%s\n' "$prefix"
         ;;
-    install)
-        shift
+    list)
         printf '%s\n' "$*" >>"$FAKE_BREW_LOG"
-        case " $* " in
-            *' --cask calibre '*) commands='ebook-convert calibre-debug' ;;
-            *' --cask libreoffice '*) commands=soffice ;;
-            *) commands='python3 pdfinfo pdftohtml pdftoppm c44 djvm djvused djvutxt ddjvu ffprobe'
-                printf '%s\n' '#!/bin/sh' 'echo " A....D libmp3lame MP3"' >"$FAKE_BIN/ffmpeg"
-                chmod 755 "$FAKE_BIN/ffmpeg"
-                ;;
-        esac
-        for command_name in $commands; do
-            printf '%s\n' '#!/bin/sh' 'exit 0' >"$FAKE_BIN/$command_name"
-            chmod 755 "$FAKE_BIN/$command_name"
-        done
+        [ "${HOMEBREW_NO_AUTO_UPDATE:-}" = 1 ]
+        [ "$2" != ffmpeg ]
         ;;
     *)
         echo "unexpected brew arguments: $*" >&2
@@ -89,29 +78,37 @@ for command_name in \
     ssh sshd; do
     printf '%s\n' '#!/bin/sh' 'exit 0' >"$fake_bin/$command_name"
 done
-chmod 755 "$fake_bin"/*
+find "$fake_bin" -type f -exec chmod 755 {} +
 
-for utility in chmod dirname env grep mkdir mktemp rm tee; do
+for utility in chmod dirname env grep mkdir mktemp rm tee tr; do
     ln -s "$(command -v "$utility")" "$fake_bin/$utility"
 done
 
-HOME="$home" \
+if HOME="$home" \
 FAKE_BIN="$fake_bin" \
 FAKE_BREW_ROOT="$brew_root" \
 FAKE_BREW_LOG="$brew_log" \
 SCRIPTORIUM_SIMPLESERVE_ROLE_FILE="$tmp/no-existing-role" \
 PATH="$fake_bin" \
-    "$repo/scripts/install-packages.sh" >"$tmp/install.log" 2>&1
-
-grep -q '^pkgconf ncurses curl make openssl@3 glib git poppler pandoc python djvulibre nano zip unzip libmagic less fzf isync msmtp calcurse links rsync gdk-pixbuf gtk+3 vte3 pcre2 fontconfig adwaita-icon-theme cairo ffmpeg sdl2 libass fluid-synth libsidplayfp json-glib$' \
-    "$brew_log"
-grep -qx -- '--cask calibre' "$brew_log"
-grep -qx -- '--cask libreoffice' "$brew_log"
-if grep -q 'pulseaudio' "$brew_log"; then
-    echo 'macos-package-bootstrap-check: native macOS path installed PulseAudio' >&2
+    "$repo/scripts/install-packages.sh" >"$tmp/install.log" 2>&1; then
+    echo 'Missing Homebrew packages were accepted' >&2
     exit 1
 fi
-grep -q 'Package dependency installation verified' "$tmp/install.log"
+grep -q 'Missing: ffmpeg' "$tmp/install.log"
+for formula in pkgconf ncurses openssl@3 gtk+3 vte3 pcre2 ffmpeg libsidplayfp; do
+    grep -qxF "list $formula" "$brew_log"
+done
+if grep -Ev '^list ' "$brew_log" || grep -Eq 'fontconfig|adwaita-icon-theme|pulseaudio' "$brew_log"; then exit 1; fi
+
+# Supply the missing runtime as an administrator would, then check the fast path.
+for name in python3 pdfinfo pdftohtml pdftoppm c44 djvm djvused djvutxt ddjvu ffprobe ebook-convert calibre-debug soffice; do
+    printf '%s\n' '#!/bin/sh' 'exit 0' >"$fake_bin/$name"
+done
+printf '%s\n' '#!/bin/sh' 'echo " A....D libmp3lame MP3"' >"$fake_bin/ffmpeg"
+find "$fake_bin" -type f -exec chmod 755 {} +
+HOME="$home" FAKE_BREW_ROOT="$brew_root" FAKE_BREW_LOG="$brew_log" PATH="$fake_bin" \
+    "$repo/scripts/install-packages.sh" >"$tmp/recheck.log"
+grep -q 'Package dependencies already present' "$tmp/recheck.log"
 
 HOME="$home" \
 FAKE_BIN="$fake_bin" \
@@ -144,4 +141,4 @@ set -e
 grep -q 'requires macOS 14.2 or newer' "$tmp/old-macos.log"
 [ "$(wc -l <"$brew_log" | tr -d ' ')" -eq "$install_count" ]
 
-echo 'OK Scriptorium detects macOS and installs the native Homebrew package set'
+echo 'OK Scriptorium detects macOS and reports missing Homebrew dependencies'

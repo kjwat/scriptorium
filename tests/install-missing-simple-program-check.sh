@@ -45,7 +45,7 @@ printf '%s\n' '#!/bin/sh' 'exit 0' > uninstall.sh
 chmod 755 checkdeps.sh uninstall.sh
 cat >program-manifest.sh <<'EOF'
 simplesuite_program_aliases() { printf '%s\n' clock:simpleclock note:simplenote save:simplesave search:simplesearch burn:simpleburn vol:simplevol change:simplechange bright:simplebright mail:simplemail; }
-simplesuite_programs() { printf '%s\n' simpleclock simplenote simplesave simplesearch simpleburn simplevol simplechange simplebright simplemail; }
+simplesuite_programs() { printf '%s\n' simpleclock simplenote simplesave simplesearch simpleburn simplevol simplechange simplebook-mobi simplebright simplemail; }
 EOF
 printf '%s\n' \
     'BUILD_DIR := build' \
@@ -98,6 +98,11 @@ simplechange:
 	mkdir -p $(BUILD_DIR)
 	printf '%s\n' '#!/bin/sh' 'exit 0' > $(BUILD_DIR)/simplechange
 	chmod 755 $(BUILD_DIR)/simplechange
+
+simplebook-mobi:
+	mkdir -p $(BUILD_DIR)
+	printf '%s\n' '#!/bin/sh' '# bundled MOBI reader' 'exit 0' > $(BUILD_DIR)/simplebook-mobi
+	chmod 755 $(BUILD_DIR)/simplebook-mobi
 
 simplebright:
 	mkdir -p $(BUILD_DIR)
@@ -256,9 +261,10 @@ PATH="$TMP/test-bin:$PATH" \
 cmp "$SOURCE/simplemail-fetch" "$TMP/system-bin/simplemail-fetch"
 [ ! -e "$HOME/.local/bin/simplemail-fetch" ]
 
-# A converter-only install must include its runtime helper and nested assets.
+# A converter-only install must include both runtime helpers and nested assets.
 printf '%s\n' stale >"$HOME/.local/bin/simplechange"
 printf '%s\n' stale >"$HOME/.local/bin/simplechange-engine"
+printf '%s\n' stale >"$HOME/.local/bin/simplebook-mobi"
 ln -s simplechange "$HOME/.local/bin/change"
 SIMPLESUITE_REPO_URL="$ORIGIN" \
 SIMPLESUITE_DIR="$TMP/checkout" \
@@ -271,10 +277,13 @@ PATH="$TMP/test-bin:$PATH" \
     "$ROOT/scripts/install-simplesuite.sh" >"$TMP/change-install.log"
 [ -x "$TMP/system-bin/simplechange" ]
 [ -x "$TMP/system-bin/simplechange-engine" ]
+[ -x "$TMP/system-bin/simplebook-mobi" ]
 [ ! -e "$HOME/.local/bin/simplechange" ]
 [ ! -e "$HOME/.local/bin/simplechange-engine" ]
+[ ! -e "$HOME/.local/bin/simplebook-mobi" ]
 [ ! -L "$HOME/.local/bin/change" ]
 cmp "$SOURCE/simplechange-engine" "$TMP/system-bin/simplechange-engine"
+cmp "$TMP/checkout/build/simplebook-mobi" "$TMP/system-bin/simplebook-mobi"
 cmp "$SOURCE/SIMPLECHANGE.md" "$TMP/system-data/SIMPLECHANGE.md"
 for image in simplechange.png simplechange-document.png simplechange-ebook.png; do
     cmp "$SOURCE/screenshots/$image" "$TMP/system-data/screenshots/$image"

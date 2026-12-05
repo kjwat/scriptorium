@@ -47,7 +47,7 @@ def check():
         test_home = base / "home"
         for directory in (checkout, bindir, datadir, fakebin, test_home):
             directory.mkdir()
-        for name in ("simpleblue.c", "Makefile", "program-manifest.sh", "uninstall.sh"):
+        for name in ("simpleblue.c", "Makefile", "build-environment.sh", "program-manifest.sh", "uninstall.sh"):
             shutil.copy2(SUITE / name, checkout / name)
         (checkout / ".gitignore").write_text("/build/\n")
         for args in (("init", "-q"), ("add", "."),
