@@ -30,9 +30,12 @@ than unrelated automatic service restarts.
 
 Missing protected graphics, kernel, firmware, font, Fontconfig, FreeType, theme,
 core runtime or audio-server packages must be provisioned by the owner. Existing
-packages are reused. A dependency conflict stops installation; it is not repaired
-by changing the owner's system libraries. No rollback of previously upgraded
-packages is attempted.
+packages are reused. On Ubuntu 24.04, the main installer first checks whether it
+can build the suite using installed runtimes. It can extract matching SimplePlay
+and SimplePDF development files into a temporary directory using cached archives
+or downloads from the existing APT indexes. It reports missing feature tools
+after installation. If the build prerequisites are unavailable, dependency
+provisioning still goes through the guarded transaction.
 
 For pacman, DNF/Yum, Zypper, APK, XBPS, FreeBSD pkg and Homebrew, this revision
 queries installed packages and **refuses automatic installation when something

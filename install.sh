@@ -711,6 +711,24 @@ prompt_for_rollback() {
     esac
 }
 
+ubuntu_sdk=
+original_pkgconfig_path=${PKG_CONFIG_PATH-}
+had_pkgconfig_path=${PKG_CONFIG_PATH+x}
+using_existing_ubuntu_packages=0
+cleanup_ubuntu_sdk() {
+    if [[ -n $ubuntu_sdk ]]; then
+        rm -rf -- "$ubuntu_sdk"
+        ubuntu_sdk=
+    fi
+    if [[ $using_existing_ubuntu_packages == 1 ]]; then
+        if [[ -n $had_pkgconfig_path ]]; then
+            export PKG_CONFIG_PATH="$original_pkgconfig_path"
+        else
+            unset PKG_CONFIG_PATH
+        fi
+    fi
+}
+
 installer_exit() {
     local status=$?
 
@@ -721,6 +739,7 @@ installer_exit() {
     if [[ $status -ne 0 && $ROLLBACK_ACTIVE -eq 1 && $CHANGES_MADE -eq 1 ]]; then
         prompt_for_rollback
     fi
+    cleanup_ubuntu_sdk
     if [[ $KEEP_ROLLBACK_BACKUP -eq 0 ]]; then
         cleanup_rollback
     fi
@@ -742,8 +761,21 @@ fi
 prepare_rollback
 
 say "Installing package dependencies"
-CHANGES_MADE=1
-"$ROOT/scripts/install-packages.sh"
+if [[ $HOST_OS == Linux ]]; then
+    ubuntu_sdk=$(mktemp -d /tmp/scriptorium-sdk.XXXXXXXXXX)
+    if sdk_pkgconfig=$("$ROOT/scripts/prepare-ubuntu-sdk.sh" "$ubuntu_sdk") &&
+        PKG_CONFIG_PATH="$sdk_pkgconfig" SCRIPTORIUM_PACKAGES_SCOPE=existing-build \
+            "$ROOT/scripts/install-packages.sh" >/dev/null; then
+        export PKG_CONFIG_PATH="$sdk_pkgconfig"
+        using_existing_ubuntu_packages=1
+        printf 'Building with the installed Ubuntu runtimes and matching development files.\n'
+    else
+        cleanup_ubuntu_sdk
+    fi
+fi
+if [[ $using_existing_ubuntu_packages == 0 ]]; then
+    "$ROOT/scripts/install-packages.sh"
+fi
 # Fresh hosts may only acquire Git during the package bootstrap.
 refresh_scriptorium "$@"
 
@@ -1051,7 +1083,16 @@ for cmd in "${EXPECTED_SIMPLESUITE_COMMANDS[@]}"; do
     printf '  %s\n' "$cmd"
 done
 
+if [[ $using_existing_ubuntu_packages == 1 ]]; then
+    missing_features=$({ "$ROOT/scripts/checkdeps.sh" || true; } | awk '/^MISSING:/')
+    if [[ -n $missing_features ]]; then
+        say "Unavailable features and external tools"
+        printf '%s\n' "$missing_features"
+    fi
+fi
+
 say "Done. The Scriptorium is installed."
+cleanup_ubuntu_sdk
 cleanup_rollback
 trap - EXIT INT TERM
 

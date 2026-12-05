@@ -16,9 +16,9 @@ case "$noninteractive" in
 esac
 
 case "$package_scope" in
-    all | network) ;;
+    all | network | existing-build) ;;
     *)
-        echo "SCRIPTORIUM_PACKAGES_SCOPE must be all or network." >&2
+        echo "SCRIPTORIUM_PACKAGES_SCOPE must be all, network, or existing-build." >&2
         exit 2
         ;;
 esac
@@ -389,6 +389,16 @@ dependencies_already_present() {
 
     return 0
 }
+
+if [ "$package_scope" = existing-build ]; then
+    for tool in git curl python3 update-desktop-database; do
+        have_cmd "$tool" || exit 1
+    done
+    have_simplemp3_system_tools || exit 1
+    network_dependencies_already_present || exit 1
+    "$ROOT/scripts/checkdeps.sh" --build-only
+    exit $?
+fi
 
 if [ "$family" = unknown ]; then
     family_file=$HOME/.config/simplesuite/family

@@ -682,6 +682,11 @@ if [ "$install_simpleserve" -eq 1 ] &&
     check_pc required avahi-client "Avahi client"
 fi
 
+if [[ ${1:-} == --build-only ]]; then
+    [ "${#missing_required[@]}" -eq 0 ]
+    exit $?
+fi
+
 echo
 echo "=== Runtime dependencies ==="
 check_cmd runtime git "git"
