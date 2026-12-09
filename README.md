@@ -444,14 +444,18 @@ Shared audio assets are installed under:
 The same directory also carries the sound-provenance notice and the internal
 source-checkout record used by destructive uninstallation.
 
-SimpleOS owns an existing SimpleServe daemon. Scriptorium preserves that file
-and verifies it is executable while leaving the service unchanged. A fresh
-machine without a daemon receives its first service installation for the chosen
-client/server role. Explicit `SIMPLESUITE_INSTALL_SIMPLESERVE_SYSTEM=preserve`
-still requires an existing daemon. Application
-updates can finish when the existing service or a network share is unavailable.
-Set `SIMPLESUITE_INSTALL_SIMPLESERVE_SYSTEM=require` to explicitly make live
-service verification a condition of installation, or `skip` to omit that check.
+On Ubuntu, installing or updating SimpleServe installs the matching system daemon
+and checks that systemd is running it. SimpleServe sets `x-gvfs-hide` and
+`x-gvfs-notrash` on its NFS mounts so GNOME can save to local folders even when
+a share goes offline. The installer also applies these hints to active
+remembered mounts whose recorded source matches the live mount, without
+disconnecting open files. If an active mount is unavailable during the update,
+SimpleServe applies the hints when that share reconnects.
+
+On other platforms, Scriptorium preserves an existing daemon by default.
+A fresh machine receives the service for the chosen client/server role.
+Set `SIMPLESUITE_INSTALL_SIMPLESERVE_SYSTEM=preserve` to keep an installed
+daemon, or `skip` to omit service installation.
 
 On Linux, SimpleServe records shared local drives by UUID in a marked managed
 block in `/etc/fstab`, using `nofail` so an unplugged disk cannot block boot.

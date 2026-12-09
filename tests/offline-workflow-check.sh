@@ -123,6 +123,11 @@ timeout -k 2 300 ./build.sh >"$OFFLINE_WORK/build.log" 2>&1
 printf '%s\n' 'OK ./build.sh completed without network access'
 python3 tests/simpleserve-offline-check.py
 cd "$OFFLINE_WORK/scriptorium"
+if grep -Eq '^ID=(ubuntu|"ubuntu")$' /etc/os-release; then
+    mkdir -p "${SIMPLESERVE_DAEMON_BINARY%/*}"
+    printf '%s\n' '#!/bin/sh' 'exit 99' >"$SIMPLESERVE_DAEMON_BINARY"
+    chmod 755 "$SIMPLESERVE_DAEMON_BINARY"
+fi
 timeout -k 2 300 ./install.sh >"$OFFLINE_WORK/install.log" 2>&1
 grep -q 'building the existing local checkout' "$OFFLINE_WORK/install.log"
 grep -q 'preserving enrollment and deferring connection' "$OFFLINE_WORK/install.log"
@@ -132,6 +137,11 @@ if [[ -s "$OFFLINE_WORK/apt-calls" ]]; then
     exit 1
 fi
 ./scripts/verify-installed-programs.sh
+if grep -Eq '^ID=(ubuntu|"ubuntu")$' /etc/os-release; then
+    cmp "$SIMPLESUITE_DIR/build/simpleserved" "$SIMPLESERVE_DAEMON_BINARY"
+    grep -q 'x-gvfs-hide,x-gvfs-notrash' "$SIMPLESERVE_DAEMON_BINARY"
+    printf '%s\n' 'OK Ubuntu replaced a stale SimpleServe daemon with the GNOME-aware build'
+fi
 printf '%s\n' 'OK ./install.sh completed without APT or remote services'
 . "$SIMPLESUITE_DIR/program-manifest.sh"
 while IFS=: read -r short full; do

@@ -23,6 +23,7 @@ for destination in "$SYSTEM_BIN_DIR" "$SYSTEM_DATA_DIR"; do
     esac
 done
 SYSTEM_DAEMON="${SIMPLESERVE_DAEMON_BINARY:-/usr/local/sbin/simpleserved}"
+SIMPLESUITE_HOST_OS="$(uname -s 2>/dev/null || echo unknown)"
 . "$SCRIPTORIUM_ROOT/scripts/resolve-simpleserve-role.sh"
 . "$SCRIPTORIUM_ROOT/scripts/bounded-command.sh"
 SIMPLESUITE_NETWORK_ROLE=$(scriptorium_resolve_simpleserve_role) || exit $?
@@ -31,9 +32,18 @@ case "$SIMPLESUITE_NETWORK_ROLE" in
     client | server) SIMPLESUITE_INSTALL_SIMPLESERVE=1 ;;
 esac
 SIMPLESUITE_INSTALL_FREEBSD_HELPER="${SIMPLESUITE_INSTALL_FREEBSD_HELPER:-auto}"
-default_service_mode=preserve
-if [ ! -e "$SYSTEM_DAEMON" ] && [ ! -L "$SYSTEM_DAEMON" ]; then
+ubuntu=0
+os_release=${SCRIPTORIUM_OS_RELEASE_FILE:-/etc/os-release}
+if [ "$SIMPLESUITE_HOST_OS" = Linux ] && [ -r "$os_release" ] &&
+   grep -Eq '^ID=(ubuntu|"ubuntu")$' "$os_release"; then
+    ubuntu=1
+fi
+if [ "$SIMPLESUITE_INSTALL_SIMPLESERVE" -eq 0 ]; then
+    default_service_mode=skip
+elif [ "$ubuntu" -eq 1 ] || { [ ! -e "$SYSTEM_DAEMON" ] && [ ! -L "$SYSTEM_DAEMON" ]; }; then
     default_service_mode=require
+else
+    default_service_mode=preserve
 fi
 SIMPLESUITE_INSTALL_SIMPLESERVE_SYSTEM="${SIMPLESUITE_INSTALL_SIMPLESERVE_SYSTEM:-$default_service_mode}"
 FREEBSD_UNMOUNT_HELPER="${FREEBSD_UNMOUNT_HELPER:-/usr/local/libexec/simplefiles-freebsd-unmount}"
@@ -56,7 +66,6 @@ program-manifest.sh
 "
 SIMPLESUITE_PROGRAMS=
 SIMPLESUITE_COMMAND_ALIASES=
-SIMPLESUITE_HOST_OS="$(uname -s 2>/dev/null || echo unknown)"
 if [ "$SIMPLESUITE_HOST_OS" = Darwin ]; then
     SIMPLESUITE_SCRIPTS="$SIMPLESUITE_SCRIPTS simplefiles-macos-helper simplevis-macos-capture"
 fi
@@ -103,6 +112,20 @@ case "$SIMPLESUITE_INSTALL_SIMPLESERVE_SYSTEM" in
     *)
         echo "SIMPLESUITE_INSTALL_SIMPLESERVE_SYSTEM must be preserve, auto, require, or skip." >&2
         exit 2
+        ;;
+esac
+
+service_install=0
+case "$SIMPLESUITE_HOST_OS:$SIMPLESUITE_INSTALL_SIMPLESERVE:$SIMPLESUITE_INSTALL_SIMPLESERVE_SYSTEM" in
+    Darwin:1:*|FreeBSD:1:*|Linux:1:*)
+        case "$SIMPLESUITE_INSTALL_SIMPLESERVE_SYSTEM" in
+            preserve|skip|no|false|0) ;;
+            *)
+                if [ "$ubuntu" -eq 1 ] || { [ ! -e "$SYSTEM_DAEMON" ] && [ ! -L "$SYSTEM_DAEMON" ]; }; then
+                    service_install=1
+                fi
+                ;;
+        esac
         ;;
 esac
 
@@ -284,6 +307,23 @@ case "$SIMPLESUITE_HOST_OS" in
 esac
 
 if [ -n "$SIMPLESUITE_PROGRAM_FILTER" ]; then
+    if [ "$ubuntu" -eq 1 ] && [ "$service_install" -eq 1 ]; then
+        case " $SIMPLESUITE_PROGRAM_FILTER " in
+            *' simpleserve '*|*' simpleserved '*)
+                case " $SIMPLESUITE_PROGRAM_FILTER " in
+                    *' simpleserve '*) ;;
+                    *) SIMPLESUITE_PROGRAM_FILTER="$SIMPLESUITE_PROGRAM_FILTER simpleserve" ;;
+                esac
+                case " $SIMPLESUITE_PROGRAM_FILTER " in
+                    *' simpleserved '*) ;;
+                    *) SIMPLESUITE_PROGRAM_FILTER="$SIMPLESUITE_PROGRAM_FILTER simpleserved" ;;
+                esac
+                ;;
+            *) service_install=0 ;;
+        esac
+    else
+        service_install=0
+    fi
     # Partial installs must also teach the installed uninstaller about new apps.
     case " $SIMPLESUITE_PROGRAM_FILTER " in
         *' simplesuite-uninstall '*) ;;
@@ -343,7 +383,9 @@ if [ -n "$SIMPLESUITE_PROGRAM_FILTER" ]; then
                 fi
                 ;;
             simpleserved)
-                echo "Preserving installed simpleserved; it is not updated by Scriptorium."
+                if [ "$service_install" -eq 1 ]; then
+                    (cd "$DEST" && "$make_cmd" simpleserved)
+                fi
                 ;;
             *)
                 (cd "$DEST" && "$make_cmd" \
@@ -425,15 +467,8 @@ simplesuite_program_source() {
 install_definitive_program() {
     program=$1
 
-    # simpleserved is deliberately frozen.  SimpleOS owns the installed daemon;
-    # Scriptorium must never replace it with the newly fetched upstream build.
+    # Install the privileged daemon and its service together below.
     if [ "$program" = simpleserved ]; then
-        rm -f "$HOME/.local/bin/simpleserved"
-        if [ -e "$SYSTEM_DAEMON" ] || [ -L "$SYSTEM_DAEMON" ]; then
-            printf '  preserved: %s\n' "$SYSTEM_DAEMON"
-        else
-            printf '  pending first service installation: %s\n' "$SYSTEM_DAEMON"
-        fi
         return 0
     fi
 
@@ -463,6 +498,28 @@ install_definitive_program() {
     # Remove that second copy so the systemwide install is definitive.
     rm -f "$HOME/.local/bin/$program"
     printf '  replaced: %s\n' "$target_path"
+}
+
+install_simpleserve_service() {
+    [ -x "$DEST/install-simpleserve-system.sh" ] || {
+        echo "Missing SimpleServe service installer: $DEST/install-simpleserve-system.sh" >&2
+        exit 1
+    }
+    echo "Installing the SimpleServe $SIMPLESUITE_NETWORK_ROLE service."
+    run_as_root env SIMPLESUITE_NETWORK_ROLE="$SIMPLESUITE_NETWORK_ROLE" \
+        SIMPLESERVE_CLIENT_BINARY="$SYSTEM_BIN_DIR/simpleserve" \
+        SIMPLESERVE_SYSTEM_TEST_MODE="${SIMPLESERVE_SYSTEM_TEST_MODE:-0}" \
+        SIMPLESERVE_SYSTEM_ROOT="${SIMPLESERVE_SYSTEM_ROOT:-}" \
+        SIMPLESERVE_SYSTEM_INIT="${SIMPLESERVE_SYSTEM_INIT:-}" \
+        "$DEST/install-simpleserve-system.sh" "$DEST/build/simpleserved"
+    if ! cmp -s "$DEST/build/simpleserved" "$SYSTEM_DAEMON"; then
+        echo "Installed SimpleServe daemon differs from the verified build: $SYSTEM_DAEMON" >&2
+        exit 1
+    fi
+    if [ "$ubuntu" -eq 1 ] && [ "${SIMPLESERVE_SYSTEM_TEST_MODE:-0}" = 0 ]; then
+        run_as_root sh "$SCRIPTORIUM_ROOT/scripts/activate-ubuntu-simpleserve.sh" \
+            "$SYSTEM_DAEMON" /var/lib/simpleserve/mounts.conf
+    fi
 }
 
 install_shared_asset() {
@@ -505,8 +562,8 @@ for program in $definitive_programs; do
 done
 
 # A previous installer may have left this symlink pointing straight into the
-# newly rebuilt tree.  Remove it even when simpleserved was not in this run's
-# manifest so the frozen daemon cannot be silently upgraded through PATH.
+# newly rebuilt tree. Remove it even when simpleserved was not selected, so
+# commands resolve to the system service binary.
 rm -f "$HOME/.local/bin/simpleserved"
 
 echo "Removing legacy SimpleSuite short-command symlinks"
@@ -557,6 +614,9 @@ if [ -n "$SIMPLESUITE_PROGRAM_FILTER" ]; then
         esac
         install_shared_asset "$source_path" "$asset"
     done
+    if [ "$service_install" -eq 1 ]; then
+        install_simpleserve_service
+    fi
     exit 0
 fi
 
@@ -577,17 +637,8 @@ case "$SIMPLESUITE_HOST_OS:$SIMPLESUITE_INSTALL_SIMPLESERVE:$SIMPLESUITE_INSTALL
         printf '  preserved: %s\n' "$SYSTEM_DAEMON"
         ;;
     Darwin:1:*|FreeBSD:1:*|Linux:1:*)
-        if [ ! -e "$SYSTEM_DAEMON" ] && [ ! -L "$SYSTEM_DAEMON" ]; then
-            [ -x "$DEST/install-simpleserve-system.sh" ] || {
-                echo "Missing first-install service installer: $DEST/install-simpleserve-system.sh" >&2
-                exit 1
-            }
-            echo "Installing the first SimpleServe $SIMPLESUITE_NETWORK_ROLE service."
-            run_as_root env SIMPLESUITE_NETWORK_ROLE="$SIMPLESUITE_NETWORK_ROLE" \
-                SIMPLESERVE_SYSTEM_TEST_MODE="${SIMPLESERVE_SYSTEM_TEST_MODE:-0}" \
-                SIMPLESERVE_SYSTEM_ROOT="${SIMPLESERVE_SYSTEM_ROOT:-}" \
-                SIMPLESERVE_SYSTEM_INIT="${SIMPLESERVE_SYSTEM_INIT:-}" \
-                "$DEST/install-simpleserve-system.sh" "$DEST/build/simpleserved"
+        if [ "$service_install" -eq 1 ]; then
+            install_simpleserve_service
         fi
         ;;
 esac

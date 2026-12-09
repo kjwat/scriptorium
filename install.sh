@@ -982,23 +982,11 @@ if [[ "$HOST_OS" == FreeBSD &&
     # root-owned mount/recovery helper missing or stale.
     simplesuite_helper_mode=require
 fi
-# Preserve an existing daemon; a fresh Linux/macOS host needs its first install.
-simpleserve_service_mode="${SIMPLESUITE_INSTALL_SIMPLESERVE_SYSTEM:-}"
-if [[ -z $simpleserve_service_mode ]]; then
-    if [[ -e $SIMPLESERVE_DAEMON_BINARY || -L $SIMPLESERVE_DAEMON_BINARY ]]; then
-        simpleserve_service_mode=preserve
-    else
-        simpleserve_service_mode=require
-    fi
-fi
-if [[ $SIMPLESUITE_INSTALL_SIMPLESERVE -eq 0 ]]; then
-    simpleserve_service_mode=skip
-fi
 SIMPLESUITE_INSTALL_PACKAGES=0 SIMPLESUITE_INSTALL_REMINDERS=0 \
     SIMPLESUITE_INSTALL_SIMPLESERVE="$SIMPLESUITE_INSTALL_SIMPLESERVE" \
     SIMPLESUITE_NETWORK_ROLE="$SIMPLESUITE_NETWORK_ROLE" \
     SIMPLESUITE_INSTALL_FREEBSD_HELPER="$simplesuite_helper_mode" \
-    SIMPLESUITE_INSTALL_SIMPLESERVE_SYSTEM="$simpleserve_service_mode" \
+    SIMPLESUITE_INSTALL_SIMPLESERVE_SYSTEM="${SIMPLESUITE_INSTALL_SIMPLESERVE_SYSTEM:-}" \
         "$ROOT/scripts/install-simplesuite.sh"
 
 say "Installing SimplePlay and SimpleTerm"

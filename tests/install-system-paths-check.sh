@@ -57,19 +57,13 @@ scriptorium_program_aliases() {
         absent:scriptorium_test_missing_program
 }
 
-# Exercise the actual install defaults, PATH, aliases and reminder setup.
+# Exercise the actual install PATH, aliases and reminder setup.
 if [[ $TEST_MODE == require ]]; then
     SIMPLESUITE_INSTALL_SIMPLESERVE_SYSTEM=require
     SCRIPTORIUM_INSTALL_TAILSCALE=0
 else
     unset SIMPLESUITE_INSTALL_SIMPLESERVE_SYSTEM
 fi
-eval "$(awk '
-    /^simpleserve_service_mode=/ { copying=1 }
-    /^SIMPLESUITE_INSTALL_PACKAGES=0/ { exit }
-    copying { print }
-' "$ROOT/install.sh")"
-[[ $simpleserve_service_mode == "$TEST_MODE" ]]
 eval "$(awk '/^export PATH=.*SIMPLESUITE_SYSTEM_BIN_DIR/ { print }' "$ROOT/install.sh")"
 printf '%s\n' stale >"$HOME/.local/bin/setup-server"
 eval "$(awk '

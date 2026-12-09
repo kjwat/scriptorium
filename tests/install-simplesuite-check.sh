@@ -14,6 +14,9 @@ SIMPLESUITE_SYSTEM_BIN_DIR="$TMP/system-bin"
 SIMPLESUITE_SYSTEM_DATA_DIR="$TMP/system-share/simplesuite"
 SIMPLESERVE_DAEMON_BINARY="$TMP/system-sbin/simpleserved"
 export SIMPLESUITE_SYSTEM_BIN_DIR SIMPLESUITE_SYSTEM_DATA_DIR SIMPLESERVE_DAEMON_BINARY
+SCRIPTORIUM_OS_RELEASE_FILE="$TMP/os-release"
+export SCRIPTORIUM_OS_RELEASE_FILE
+printf 'ID=debian\n' >"$SCRIPTORIUM_OS_RELEASE_FILE"
 mkdir -p "$HOME" "$FAKE_SCRIPTORIUM/scripts" "$FAKE_REPO" "$FAKE_BIN" \
     "$SIMPLESUITE_SYSTEM_BIN_DIR" "${SIMPLESERVE_DAEMON_BINARY%/*}"
 ln -s simplewords "$SIMPLESUITE_SYSTEM_BIN_DIR/words"
@@ -225,8 +228,8 @@ EOF
 chmod 755 "$FAKE_REPO/build.sh"
 
 cat >"$FAKE_REPO/Makefile" <<'EOF'
-.PHONY: simplebook simplebook-mobi
-simplebook simplebook-mobi:
+.PHONY: simplebook simplebook-mobi simpleserve simpleserved
+simplebook simplebook-mobi simpleserve simpleserved:
 	mkdir -p build
 	printf '%s\n' '#!/bin/sh' '# partial PDF build' 'exit 0' >build/$@
 	chmod 755 build/$@
@@ -260,12 +263,13 @@ cat >"$FAKE_REPO/install-simpleserve-system.sh" <<'EOF'
 set -eu
 [ "$#" -eq 1 ]
 [ -x "$1" ]
-[ "${SIMPLESUITE_NETWORK_ROLE:-}" = client ]
-[ ! -e "$SIMPLESERVE_DAEMON_BINARY" ]
+case "${SIMPLESUITE_NETWORK_ROLE:-}" in client|server) ;; *) exit 1 ;; esac
+[ -x "$SIMPLESERVE_CLIENT_BINARY" ]
+[ -e "$SIMPLESERVE_DAEMON_BINARY" ] || printf '%s\n' installed >"$HOME/first-service-installed"
 mkdir -p "${SIMPLESERVE_DAEMON_BINARY%/*}"
-printf '%s\n' '#!/bin/sh' '# frozen SimpleOS daemon' 'exit 99' >"$SIMPLESERVE_DAEMON_BINARY"
+cp "$1" "$SIMPLESERVE_DAEMON_BINARY"
 chmod 755 "$SIMPLESERVE_DAEMON_BINARY"
-printf '%s\n' installed >"$HOME/first-service-installed"
+printf '%s\n' "$SIMPLESUITE_NETWORK_ROLE" >>"$HOME/service-installed"
 EOF
 chmod 755 "$FAKE_REPO/install-simpleserve-system.sh"
 
@@ -580,4 +584,39 @@ SIMPLESUITE_INSTALL_REMINDERS=0 \
 grep -q '^# partial PDF build$' "$SIMPLESUITE_SYSTEM_BIN_DIR/simplebook-mobi"
 cmp "$SIMPLESUITE_SYSTEM_BIN_DIR/simplewords" "$TMP/words-before-failure"
 
-echo 'OK Scriptorium stages binaries privately, installs system commands, and preserves the daemon'
+HOME="$TMP/ubuntu-home"
+export HOME
+mkdir -p "$HOME"
+printf 'ID="ubuntu"\n' >"$SCRIPTORIUM_OS_RELEASE_FILE"
+export SIMPLESERVE_SYSTEM_TEST_MODE=1
+export FAKE_UNAME=Linux SIMPLESUITE_REPO_URL="$FAKE_REPO"
+export SIMPLESUITE_DIR="$HOME/simplesuite" SIMPLESUITE_INSTALL_REMINDERS=0
+printf 'server\n' >"$SCRIPTORIUM_SIMPLESERVE_ROLE_FILE"
+PATH="$FAKE_BIN:$REAL_GIT_DIR:/usr/local/bin:/usr/bin:/bin" \
+    "$FAKE_SCRIPTORIUM/scripts/install-simplesuite.sh" >"$TMP/ubuntu-update.log"
+cmp "$SIMPLESERVE_DAEMON_BINARY" "$SIMPLESUITE_DIR/build/simpleserved"
+grep -qx server "$HOME/service-installed"
+[ ! -e "$SIMPLESUITE_SYSTEM_BIN_DIR/simpleserved" ]
+
+printf '%s\n' '#!/bin/sh' '# previous daemon' 'exit 99' >"$SIMPLESERVE_DAEMON_BINARY"
+PATH="$FAKE_BIN:$REAL_GIT_DIR:/usr/local/bin:/usr/bin:/bin" \
+SIMPLESUITE_PROGRAM_FILTER=simpleserve \
+    "$FAKE_SCRIPTORIUM/scripts/install-simplesuite.sh" >"$TMP/ubuntu-filtered.log"
+cmp "$SIMPLESERVE_DAEMON_BINARY" "$SIMPLESUITE_DIR/build/simpleserved"
+cmp "$SIMPLESUITE_SYSTEM_BIN_DIR/simpleserve" "$SIMPLESUITE_DIR/build/simpleserve"
+grep -q '^# partial PDF build$' "$SIMPLESERVE_DAEMON_BINARY"
+[ "$(wc -l <"$HOME/service-installed")" -eq 2 ]
+
+PATH="$FAKE_BIN:$REAL_GIT_DIR:/usr/local/bin:/usr/bin:/bin" \
+SIMPLESUITE_PROGRAM_FILTER=simplebook \
+    "$FAKE_SCRIPTORIUM/scripts/install-simplesuite.sh" >"$TMP/ubuntu-unrelated.log"
+[ "$(wc -l <"$HOME/service-installed")" -eq 2 ]
+
+printf '%s\n' '#!/bin/sh' '# explicitly preserved daemon' 'exit 99' >"$SIMPLESERVE_DAEMON_BINARY"
+PATH="$FAKE_BIN:$REAL_GIT_DIR:/usr/local/bin:/usr/bin:/bin" \
+SIMPLESUITE_INSTALL_SIMPLESERVE_SYSTEM=preserve \
+    "$FAKE_SCRIPTORIUM/scripts/install-simplesuite.sh" >"$TMP/ubuntu-preserve.log"
+grep -qx '# explicitly preserved daemon' "$SIMPLESERVE_DAEMON_BINARY"
+[ "$(wc -l <"$HOME/service-installed")" -eq 2 ]
+
+echo 'OK staged system commands, cross-platform service defaults, and Ubuntu SimpleServe upgrades'
