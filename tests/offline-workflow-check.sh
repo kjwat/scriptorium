@@ -148,10 +148,10 @@ while IFS=: read -r short full; do
     for directory in "$HOME/.local/bin" "$SIMPLESUITE_SYSTEM_BIN_DIR"; do
         [ ! -e "$directory/$short" ] && [ ! -L "$directory/$short" ]
     done
-done < <(simplesuite_program_aliases Linux 1; printf '%s\n' check:simplecheck trident:simpletrident)
+done < <(simplesuite_program_aliases Linux 1; simplesuite_desktop_aliases Linux; printf '%s\n' check:simplecheck trident:simpletrident)
 PATH="$SIMPLESUITE_SYSTEM_BIN_DIR:$PATH" \
     bash --noprofile --rcfile "$HOME/.bashrc" -ic \
-    '[[ $(type -t words) == alias ]]; [[ $(type -P simplewords) == "$SIMPLESUITE_SYSTEM_BIN_DIR/simplewords" ]]; words --version'
+    '[[ $(type -t words) == alias ]]; [[ $(type -P simplewords) == "$SIMPLESUITE_SYSTEM_BIN_DIR/simplewords" ]]; words --version; [[ $(type -t translate) == alias ]]; translate --check'
 printf '%s\n' 'OK shell aliases launch canonical system binaries with no short-name bin entries'
 RUN
 if ! OFFLINE_WORK="$work" unshare --user --map-root-user --mount --net \

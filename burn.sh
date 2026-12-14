@@ -194,7 +194,7 @@ remove_freebsd_unmount_helper
 rm -rf "$SIMPLESUITE_DEST" "$HOME/src/simplesuite"
 rm -rf "$HOME/.writing-clone-tmp"
 
-for bin in simplewords simplenote simplecheck simpletrident simplefiles simplebrowse simpleburn simplechange simplechange-engine simplebrowse-webkitd simplebrowse-jsdump simplemail-fetch simplefiles-macos-helper simplevis-macos-capture simplesuite-uninstall simpleflac simpleradio simplepod simplevis simplebright simplevol simplevol-audio simplepdf simplebook simplebook-mobi simpleclock simplecal simplestats simplever simplesave simplesearch simplegame simplenews simplemail simplenet simpleblue simpleserve simpleserved setup-server; do
+for bin in simplewords simplenote simplecheck simpletrident simplefiles simplebrowse simpleburn simplechange simplechange-engine simplebrowse-webkitd simplebrowse-jsdump simplemail-fetch simplefiles-macos-helper simplevis-macos-capture simplesuite-uninstall simpleflac simpleradio simplepod simplevis simplebright simplevol simplevol-audio simplepdf simpletranslate simplebook simplebook-mobi simpleclock simplecal simplestats simplever simplesave simplesearch simplegame simplenews simplemail simplenet simpleblue simpleserve simpleserved setup-server; do
     rm -f "$HOME/.local/bin/$bin"
     remove_system_file "$SYSTEM_BIN_DIR/$bin"
 done
@@ -205,14 +205,17 @@ for asset in simplecal-alarm.mp3 simplewords-typewriter.wav simplewords-typewrit
     simplewords-typewriter-delete.wav simplewords-typewriter-NOTICE.md \
     simplevol-meter.so SIMPLEVOL.md SIMPLEBRIGHT.md wlr-gamma-control-NOTICE SIMPLECHANGE.md screenshots/simplechange.png \
     screenshots/simplechange-document.png screenshots/simplechange-ebook.png install-source install-manifest \
+    simpletranslate/simpletranslate.svg simpletranslate/README.md simpletranslate/ubuntu-packages.txt \
     command-abbreviations program-manifest.sh; do
     remove_system_file "$SYSTEM_DATA_DIR/$asset"
 done
 
+remove_system_file "${SYSTEM_DATA_DIR%/*}/applications/org.simplesuite.Simpletranslate.desktop"
+
 for alias_mapping in \
     blue:simpleblue bright:simplebright browse:simplebrowse burn:simpleburn cal:simplecal check:simplecheck \
     change:simplechange clock:simpleclock files:simplefiles flac:simpleflac game:simplegame \
-    mail:simplemail net:simplenet news:simplenews note:simplenote book:simplebook pdf:simplepdf \
+    mail:simplemail net:simplenet news:simplenews note:simplenote book:simplebook pdf:simplepdf translate:simpletranslate \
     pod:simplepod radio:simpleradio save:simplesave search:simplesearch serve:simpleserve stats:simplestats \
     suite-uninstall:simplesuite-uninstall trident:simpletrident \
     ver:simplever vis:simplevis vol:simplevol words:simplewords; do
@@ -366,6 +369,7 @@ clean_shell_rc() {
             aliases["read"] = "simpleread"
             aliases["book"] = "simplebook"
             aliases["pdf"] = "simplepdf"
+            aliases["translate"] = "simpletranslate"
             aliases["news"] = "simplenews"
             aliases["mail"] = "simplemail"
             aliases["net"] = "simplenet"

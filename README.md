@@ -21,6 +21,15 @@ SimpleClock use the headless engine. On macOS the player installation is
 headless; SimpleTerm includes its native app launcher. The package step supplies
 their GTK/VTE, FFmpeg, SDL, subtitle and synthesizer dependencies.
 
+Linux installs include SimpleTranslate, its GTK4 desktop launcher, icon and manual.
+The Debian/Ubuntu package phase checks the Python readers, Secret Service bindings
+and Tesseract language packs. On other Linux distributions provision those
+dependencies before installing. The installer adds `translate` to the usual shell
+aliases. Run `translate` or `translate book.epub` in a new Bash session.
+For a targeted application repair, run
+`SIMPLESUITE_PROGRAM_FILTER=simpletranslate ./scripts/install-simplesuite.sh`.
+Existing books and API preferences remain in the user's XDG directories.
+
 Mainline SimpleSuite programs, including SimpleMail, SimpleVol, and its
 `simplevol-audio` helper, belong in `/usr/local/bin`; `~/.local/bin` is for
 personal utilities. Shared SimpleSuite assets belong in
@@ -617,6 +626,7 @@ alias save='simplesave'
 alias search='simplesearch'
 alias game='simplegame'
 alias book='simplebook'
+alias translate='simpletranslate'
 alias change='simplechange'
 alias news='simplenews'
 alias mail='simplemail'

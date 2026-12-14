@@ -99,5 +99,9 @@ with tempfile.TemporaryDirectory(prefix='scriptorium-linux-matrix-') as tmp:
     assert {'libavcodec-dev', 'libavformat-dev'} <= set(args)
     assert not {'libavcodec62', 'libavformat62', 'libswscale9'} & set(args)
     release.write_text('ID=ubuntu\nVERSION_ID="24.04"\nUBUNTU_CODENAME=noble\n')
-    assert 'libevince-dev' in run('debian')
+    args = run('debian')
+    assert 'libevince-dev' in args
+    assert {'gir1.2-gtk-4.0', 'gir1.2-secret-1', 'python3-ebooklib', 'python3-fitz',
+            'python3-lxml', 'python3-pil', 'tesseract-ocr', 'xdg-desktop-portal'} <= set(args)
+    assert {'tesseract-ocr-' + lang for lang in 'eng deu ita fra lat grc rus spa'.split()} <= set(args)
 print('OK FFmpeg and JACK provider selection and Ubuntu release-specific GTK 3 SDK')

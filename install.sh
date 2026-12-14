@@ -494,6 +494,9 @@ while IFS= read -r expected_program; do
     EXPECTED_SIMPLESUITE_COMMANDS+=("$expected_program")
 done < <(scriptorium_suite_programs "$HOST_OS" 0)
 EXPECTED_SIMPLESUITE_COMMANDS+=(simplecheck simpletrident)
+if [[ $HOST_OS == Linux ]]; then
+    EXPECTED_SIMPLESUITE_COMMANDS+=(simpletranslate)
+fi
 case "$HOST_OS" in
     Linux | FreeBSD) EXPECTED_SIMPLESUITE_COMMANDS+=(simpleplay simpleterm simplepdf) ;;
     Darwin) EXPECTED_SIMPLESUITE_COMMANDS+=(simpleterm) ;;
@@ -988,6 +991,11 @@ SIMPLESUITE_INSTALL_PACKAGES=0 SIMPLESUITE_INSTALL_REMINDERS=0 \
     SIMPLESUITE_INSTALL_FREEBSD_HELPER="$simplesuite_helper_mode" \
     SIMPLESUITE_INSTALL_SIMPLESERVE_SYSTEM="${SIMPLESUITE_INSTALL_SIMPLESERVE_SYSTEM:-}" \
         "$ROOT/scripts/install-simplesuite.sh"
+
+if [[ $HOST_OS == Linux ]]; then
+    say "Checking the installed SimpleTranslate reader"
+    "$SIMPLESUITE_SYSTEM_BIN_DIR/simpletranslate" --check
+fi
 
 say "Installing SimplePlay and SimpleTerm"
 suite_source=${SIMPLESUITE_DIR:-$HOME/simplesuite}

@@ -6,7 +6,7 @@ tmp=$(mktemp -d "${TMPDIR:-/tmp}/scriptorium-system-paths.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 mkdir -p "$tmp/home/.local/bin" "$tmp/system/bin" "$tmp/system/sbin" "$tmp/suite"
 
-for program in simplewords simplenote simplesave simplesearch simpleburn simplebook simplebright simplevol simplevol-audio simplemp3 simpleplay simpleterm simplesuite-uninstall simplecheck simpletrident setup-server; do
+for program in simplewords simplenote simplesave simplesearch simpleburn simplebook simplebright simplevol simplevol-audio simplemp3 simpleplay simpleterm simpletranslate simplesuite-uninstall simplecheck simpletrident setup-server; do
     printf '%s\n' '#!/bin/sh' 'exit 0' >"$tmp/system/bin/$program"
 done
 cat >"$tmp/system/bin/simplecal" <<'EOF'
@@ -53,7 +53,7 @@ say() { :; }
 warn() { printf '%s\n' "$*" >&2; }
 run_as_root() { "$@"; }
 scriptorium_program_aliases() {
-    printf '%s\n' words:simplewords note:simplenote save:simplesave search:simplesearch burn:simpleburn book:simplebook bright:simplebright vol:simplevol mp3:simplemp3 play:simpleplay term:simpleterm cal:simplecal serve:simpleserve check:simplecheck \
+    printf '%s\n' words:simplewords note:simplenote save:simplesave search:simplesearch burn:simpleburn book:simplebook bright:simplebright vol:simplevol mp3:simplemp3 play:simpleplay term:simpleterm translate:simpletranslate cal:simplecal serve:simpleserve check:simplecheck \
         absent:scriptorium_test_missing_program
 }
 
@@ -116,11 +116,13 @@ if [[ $TEST_MODE == preserve ]]; then
         "$HOME/.bashrc" | grep -qx "alias vol='simplevol'"
     ! grep -q '^# SimpleSuite aliases$' "$HOME/.bashrc"
 fi
-for mapping in words:simplewords note:simplenote save:simplesave search:simplesearch burn:simpleburn bright:simplebright vol:simplevol play:simpleplay term:simpleterm cal:simplecal serve:simpleserve check:simplecheck; do
+for mapping in words:simplewords note:simplenote save:simplesave search:simplesearch burn:simpleburn bright:simplebright vol:simplevol play:simpleplay term:simpleterm translate:simpletranslate cal:simplecal serve:simpleserve check:simplecheck; do
     grep -qx "alias ${mapping%%:*}='${mapping#*:}'" "$HOME/.bashrc"
 done
-bash --noprofile --rcfile "$HOME/.bashrc" -ic 'alias play; play; alias term; term' >"$HOME/desktop-check" 2>/dev/null
+bash --noprofile --rcfile "$HOME/.bashrc" -ic 'alias play; play; alias term; term; alias translate; translate' >"$HOME/desktop-check" 2>/dev/null
 grep -qx "alias play='simpleplay'" "$HOME/desktop-check"
+[[ $(grep -cx "alias translate='simpletranslate'" "$HOME/.bashrc") == 1 ]]
+grep -qx "alias translate='simpletranslate'" "$HOME/desktop-check"
 grep -qx "alias term='simpleterm'" "$HOME/desktop-check"
 ! grep -q 'alias absent=' "$HOME/.bashrc"
 eval "$(awk '
@@ -154,6 +156,9 @@ aliases=$(scriptorium_program_aliases Linux 0)
 [[ $(printf '%s\n' "$aliases" | grep -cx 'term:simpleterm') == 1 ]]
 [[ $(printf '%s\n' "$aliases" | grep -cx 'play:simpleplay') == 1 ]]
 [[ $(scriptorium_program_aliases FreeBSD 0 | grep -cx 'play:simpleplay') == 1 ]]
+[[ $(printf '%s\n' "$aliases" | grep -cx 'translate:simpletranslate') == 1 ]]
+! scriptorium_program_aliases FreeBSD 0 | grep -q '^translate:'
+! scriptorium_program_aliases Darwin 0 | grep -q '^translate:'
 ! scriptorium_program_aliases Darwin 0 | grep -q '^play:'
 [[ $(scriptorium_suite_programs Linux 0) == $'simplewords\nsimplenote\nsimplesave\nsimplesearch\nsimpleburn\nsimplevol\nsimplemp3' ]]
 

@@ -277,6 +277,19 @@ dependencies_already_present() {
     done
     have_calibre || return 1
     have_libreoffice || return 1
+    if [ "$family" = debian ]; then
+        python3 - >/dev/null 2>&1 <<'PY' || return 1
+import subprocess
+import ebooklib, fitz, gi, lxml
+from PIL import Image
+gi.require_version("Gtk", "4.0")
+gi.require_version("Secret", "1")
+from gi.repository import Gtk, Secret
+packs = subprocess.check_output(["tesseract", "--list-langs"], text=True).splitlines()
+if not set("eng deu fra ita lat grc rus spa".split()).issubset(packs):
+    raise SystemExit(1)
+PY
+    fi
     case "$(uname -s 2>/dev/null || true)" in
         Linux | Darwin) have_simplemp3_system_tools || return 1 ;;
     esac
@@ -570,6 +583,9 @@ desktop_packages=
 case "$family" in
     debian)
         ubuntu_media_packages=$("$ROOT/scripts/ubuntu-media-packages.sh" "${SCRIPTORIUM_OS_RELEASE_FILE:-/etc/os-release}")
+        translate_packages='gir1.2-gtk-4.0 gir1.2-secret-1 python3-pil python3-ebooklib python3-lxml python3-fitz xdg-desktop-portal
+            tesseract-ocr tesseract-ocr-eng tesseract-ocr-deu tesseract-ocr-fra tesseract-ocr-ita
+            tesseract-ocr-lat tesseract-ocr-grc tesseract-ocr-rus tesseract-ocr-spa'
         desktop_packages="libgdk-pixbuf-2.0-dev libgtk-3-dev $ubuntu_media_packages poppler-data libvte-2.91-dev libpcre2-dev desktop-file-utils ffmpeg libcairo2-dev libavformat-dev libavcodec-dev libavutil-dev libavfilter-dev libswscale-dev libswresample-dev libsdl2-dev libass-dev libfluidsynth-dev libsidplayfp-dev libjson-glib-dev timgm6mb-soundfont"
         # FluidSynth accepts either JACK development provider. Keep an existing
         # JACK 2 runtime instead of letting APT replace it with JACK 1.
@@ -652,7 +668,7 @@ case "$family" in
             djvulibre-bin $editor_package zip unzip tar xdg-utils file less fzf pulseaudio-utils libglib2.0-bin \
             util-linux udisks2 gvfs-backends e2fsprogs dosfstools exfatprogs ntfs-3g wl-clipboard xclip python3 \
             python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1 isync msmtp calcurse links curl ca-certificates rsync \
-            $reminder_package $desktop_packages $simplevol_packages $simplebright_packages $simpleserve_packages
+            $reminder_package $desktop_packages $translate_packages $simplevol_packages $simplebright_packages $simpleserve_packages
         ;;
     void)
         # shellcheck disable=SC2086

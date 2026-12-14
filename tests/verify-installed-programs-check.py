@@ -18,7 +18,7 @@ with tempfile.TemporaryDirectory(prefix='scriptorium-verify-') as tmp:
     # Keep the fixture independent of a host SimpleSuite installation.
     (suite / 'program-manifest.sh').write_text('''
 simplesuite_programs() { printf '%s\\n' simplewords simplebook simplebook-mobi simplechange simplechange-engine; }
-simplesuite_desktop_aliases() { printf '%s\\n' term:simpleterm play:simpleplay pdf:simplepdf; }
+simplesuite_desktop_aliases() { printf '%s\\n' term:simpleterm play:simpleplay pdf:simplepdf translate:simpletranslate; }
 ''')
     (suite / '.gitignore').write_text('build/\n')
     subprocess.run(['git', 'init', '-q', str(suite)], check=True)
@@ -27,7 +27,7 @@ simplesuite_desktop_aliases() { printf '%s\\n' term:simpleterm play:simpleplay p
                     'user.email=test@example.invalid', 'commit', '-qm', 'source'], check=True)
     sha = subprocess.check_output(['git', '-C', str(suite), 'rev-parse', 'HEAD'], text=True).strip()
     for name in ('simplewords', 'simplebook', 'simplebook-mobi', 'simplechange',
-                 'simplepdf', 'simpleterm', 'simpleplay', 'simpleplay-core'):
+                 'simplepdf', 'simpletranslate', 'simpleterm', 'simpleplay', 'simpleplay-core'):
         directory = suite / 'build'
         if name in ('simpleplay', 'simpleplay-core'):
             directory = directory / 'system-ffmpeg'
@@ -58,7 +58,7 @@ simplesuite_desktop_aliases() { printf '%s\\n' term:simpleterm play:simpleplay p
 
     valid = run()
     assert valid.returncode == 0, valid.stderr
-    for name in ('simplepdf', 'simpletrident', 'simpleplay-core', 'simplemail-fetch', 'setup-server'):
+    for name in ('simplepdf', 'simpletranslate', 'simpletrident', 'simpleplay-core', 'simplemail-fetch', 'setup-server'):
         target = binary / name
         good = target.read_bytes()
         target.write_text('old executable')
