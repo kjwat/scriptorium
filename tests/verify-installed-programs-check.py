@@ -18,7 +18,7 @@ with tempfile.TemporaryDirectory(prefix='scriptorium-verify-') as tmp:
     # Keep the fixture independent of a host SimpleSuite installation.
     (suite / 'program-manifest.sh').write_text('''
 simplesuite_programs() { printf '%s\\n' simplewords simplebook simplebook-mobi simplechange simplechange-engine; }
-simplesuite_desktop_aliases() { printf '%s\\n' term:simpleterm play:simpleplay pdf:simplepdf translate:simpletranslate; }
+simplesuite_desktop_aliases() { printf '%s\\n' term:simpleterm play:simpleplay pdf:simplepdf astro:simpleastro translate:simpletranslate; }
 ''')
     (suite / '.gitignore').write_text('build/\n')
     subprocess.run(['git', 'init', '-q', str(suite)], check=True)
@@ -27,7 +27,7 @@ simplesuite_desktop_aliases() { printf '%s\\n' term:simpleterm play:simpleplay p
                     'user.email=test@example.invalid', 'commit', '-qm', 'source'], check=True)
     sha = subprocess.check_output(['git', '-C', str(suite), 'rev-parse', 'HEAD'], text=True).strip()
     for name in ('simplewords', 'simplebook', 'simplebook-mobi', 'simplechange',
-                 'simplepdf', 'simpletranslate', 'simpleterm', 'simpleplay', 'simpleplay-core'):
+                 'simplepdf', 'simpleastro', 'simpletranslate', 'simpleterm', 'simpleplay', 'simpleplay-core'):
         directory = suite / 'build'
         if name in ('simpleplay', 'simpleplay-core'):
             directory = directory / 'system-ffmpeg'
@@ -41,6 +41,15 @@ simplesuite_desktop_aliases() { printf '%s\\n' term:simpleterm play:simpleplay p
         path = suite / name
         path.write_text('# source ' + name)
         shutil.copy(path, binary / ('simplesuite-uninstall' if name == 'uninstall.sh' else name))
+    for original, installed in (
+        (suite / 'build/appraisals.sqlite3', data / 'simpleastro/appraisals.sqlite3'),
+        (suite / 'assets/simpleastro.svg', data / 'simpleastro/simpleastro.svg'),
+        (suite / 'assets/org.simplesuite.Simpleastro.desktop', data.parent / 'applications/org.simplesuite.Simpleastro.desktop'),
+    ):
+        original.parent.mkdir(exist_ok=True)
+        installed.parent.mkdir(exist_ok=True)
+        original.write_text('test ' + original.name)
+        shutil.copy(original, installed)
     for name in ('simplecheck', 'simpletrident'):
         (fixture / 'build' / name).write_text('current ' + name)
         shutil.copy(fixture / 'build' / name, binary / name)
@@ -58,7 +67,7 @@ simplesuite_desktop_aliases() { printf '%s\\n' term:simpleterm play:simpleplay p
 
     valid = run()
     assert valid.returncode == 0, valid.stderr
-    for name in ('simplepdf', 'simpletranslate', 'simpletrident', 'simpleplay-core', 'simplemail-fetch', 'setup-server'):
+    for name in ('simplepdf', 'simpleastro', 'simpletranslate', 'simpletrident', 'simpleplay-core', 'simplemail-fetch', 'setup-server'):
         target = binary / name
         good = target.read_bytes()
         target.write_text('old executable')
@@ -68,6 +77,11 @@ simplesuite_desktop_aliases() { printf '%s\\n' term:simpleterm play:simpleplay p
         missing = run()
         assert missing.returncode != 0 and name in missing.stderr
         target.write_bytes(good)
+    catalogue = data / 'simpleastro/appraisals.sqlite3'
+    catalogue.write_text('outdated catalogue')
+    stale = run()
+    assert stale.returncode != 0 and 'appraisals.sqlite3' in stale.stderr
+    shutil.copy(suite / 'build/appraisals.sqlite3', catalogue)
     (data / 'install-manifest').write_text('simplesuite_source_sha=old\n')
     assert run().returncode != 0
 print('OK final verification rejects stale programs, missing engines and obsolete revision records')

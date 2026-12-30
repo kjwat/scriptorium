@@ -43,6 +43,14 @@ for program in $desktop simpleplay-core; do
     case $program in
         simpleterm) directory=${SIMPLETERM_BUILD_DIR:-$suite/build} ;;
         simplepdf) directory=${SIMPLEPDF_BUILD_DIR:-$suite/build} ;;
+        simpleastro)
+            directory=${SIMPLEASTRO_BUILD_DIR:-$suite/build}
+            case $directory in /*) ;; *) directory=$suite/$directory ;; esac
+            verify_file "$directory/appraisals.sqlite3" "$datadir/simpleastro/appraisals.sqlite3"
+            verify_file "$suite/assets/simpleastro.svg" "$datadir/simpleastro/simpleastro.svg"
+            verify_file "$suite/assets/org.simplesuite.Simpleastro.desktop" "${datadir%/*}/applications/org.simplesuite.Simpleastro.desktop"
+            ;;
+        simplelevels) continue ;; # Independently installed service, outside Scriptorium.
         simpletranslate) directory=${SIMPLETRANSLATE_BUILD_DIR:-$suite/build} ;;
         *) directory=${SIMPLEPLAY_BUILD_DIR:-$suite/build}/system-ffmpeg ;;
     esac

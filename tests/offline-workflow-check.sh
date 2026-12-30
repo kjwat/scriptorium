@@ -149,9 +149,12 @@ while IFS=: read -r short full; do
         [ ! -e "$directory/$short" ] && [ ! -L "$directory/$short" ]
     done
 done < <(simplesuite_program_aliases Linux 1; simplesuite_desktop_aliases Linux; printf '%s\n' check:simplecheck trident:simpletrident)
+grep -qx "alias astro='simpleastro'" "$HOME/.bashrc"
+grep -qx 'astro simpleastro' "$SIMPLESUITE_SYSTEM_DATA_DIR/command-abbreviations"
+grep -q 'SimpleAstro OK .*9372 imported' "$OFFLINE_WORK/install.log"
 PATH="$SIMPLESUITE_SYSTEM_BIN_DIR:$PATH" \
     bash --noprofile --rcfile "$HOME/.bashrc" -ic \
-    '[[ $(type -t words) == alias ]]; [[ $(type -P simplewords) == "$SIMPLESUITE_SYSTEM_BIN_DIR/simplewords" ]]; words --version; [[ $(type -t translate) == alias ]]; translate --check'
+    '[[ $(type -t words) == alias ]]; [[ $(type -P simplewords) == "$SIMPLESUITE_SYSTEM_BIN_DIR/simplewords" ]]; words --version; [[ $(type -t translate) == alias ]]; translate --check && [[ $(type -t astro) == alias ]] && astro --check'
 printf '%s\n' 'OK shell aliases launch canonical system binaries with no short-name bin entries'
 RUN
 if ! OFFLINE_WORK="$work" unshare --user --map-root-user --mount --net \

@@ -267,6 +267,8 @@ have_simplemp3_system_tools() {
     esac
 }
 
+astro_packages='python3 python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-3.0 libswe2.0 swe-basic-data tzdata'
+
 dependencies_already_present() {
     for dependency_command in \
         cc pkg-config git python3 pdftotext pdfinfo pdftohtml pdftoppm pandoc \
@@ -278,6 +280,9 @@ dependencies_already_present() {
     have_calibre || return 1
     have_libreoffice || return 1
     if [ "$family" = debian ]; then
+        for package in $astro_packages; do
+            [ "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null)" = installed ] || return 1
+        done
         python3 - >/dev/null 2>&1 <<'PY' || return 1
 import subprocess
 import ebooklib, fitz, gi, lxml
@@ -666,9 +671,9 @@ case "$family" in
             gcc g++ make libc6-dev pkg-config libncurses-dev libcurl4-openssl-dev libssl-dev libglib2.0-dev \
             $simplenet_packages sudo git poppler-utils pandoc calibre libreoffice-writer libreoffice-calc \
             djvulibre-bin $editor_package zip unzip tar xdg-utils file less fzf pulseaudio-utils libglib2.0-bin \
-            util-linux udisks2 gvfs-backends e2fsprogs dosfstools exfatprogs ntfs-3g wl-clipboard xclip python3 \
-            python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1 isync msmtp calcurse links curl ca-certificates rsync \
-            $reminder_package $desktop_packages $translate_packages $simplevol_packages $simplebright_packages $simpleserve_packages
+            util-linux udisks2 gvfs-backends e2fsprogs dosfstools exfatprogs ntfs-3g wl-clipboard xclip \
+            gir1.2-webkit2-4.1 isync msmtp calcurse links curl ca-certificates rsync \
+            $reminder_package $desktop_packages $astro_packages $translate_packages $simplevol_packages $simplebright_packages $simpleserve_packages
         ;;
     void)
         # shellcheck disable=SC2086

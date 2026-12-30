@@ -21,6 +21,12 @@ SimpleClock use the headless engine. On macOS the player installation is
 headless; SimpleTerm includes its native app launcher. The package step supplies
 their GTK/VTE, FFmpeg, SDL, subtitle and synthesizer dependencies.
 
+Linux installs include SimpleAstro, its offline reading database, desktop
+launcher and icon. Run `astro` in Bash. First launch asks for birth details
+and location. The installer leaves existing charts and Watch lists alone.
+For a targeted repair with dependencies already installed, run
+`SIMPLESUITE_PROGRAM_FILTER=simpleastro ./scripts/install-simplesuite.sh`.
+
 Linux installs include SimpleTranslate, its GTK4 desktop launcher, icon and manual.
 The Debian/Ubuntu package phase checks the Python readers, Secret Service bindings
 and Tesseract language packs. On other Linux distributions provision those
@@ -75,6 +81,12 @@ git clone https://github.com/kjwat/scriptorium.git
 cd scriptorium
 ./install.sh
 ```
+
+The default SimpleSuite repository is private. For a new installation,
+use a GitHub account with read access to `kjwat/simplesuite`. Supply a
+token with repository contents read permission at the GitHub prompt if
+Git is not already authenticated. Unattended installs require working
+Git credentials in advance.
 
 At either GitHub credential prompt, press Enter to skip setup and keep existing
 credentials and credential-helper settings. A new PAT is stored only when you
@@ -626,6 +638,7 @@ alias save='simplesave'
 alias search='simplesearch'
 alias game='simplegame'
 alias book='simplebook'
+alias astro='simpleastro'
 alias translate='simpletranslate'
 alias change='simplechange'
 alias news='simplenews'

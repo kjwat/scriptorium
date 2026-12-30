@@ -254,7 +254,7 @@ else
     scriptorium_bounded 60 env GIT_TERMINAL_PROMPT=0 \
         GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -o BatchMode=yes -o ConnectTimeout=5 -o ConnectionAttempts=1}" \
         git -c http.lowSpeedLimit=1 -c http.lowSpeedTime=5 clone "$REPO_URL" "$DEST" || {
-        echo "SimpleSuite source is not cached at $DEST; a first clone needs connectivity." >&2
+        echo "Unable to clone SimpleSuite into $DEST. Check connectivity and Git read access to the private repository." >&2
         exit 1
     }
 fi
@@ -283,13 +283,17 @@ SIMPLESUITE_PROGRAMS=$(simplesuite_programs "$SIMPLESUITE_HOST_OS" \
     "$SIMPLESUITE_INSTALL_SIMPLESERVE")
 SIMPLESUITE_COMMAND_ALIASES=$(simplesuite_program_aliases \
     "$SIMPLESUITE_HOST_OS" "$SIMPLESUITE_INSTALL_SIMPLESERVE")
-# SimpleTranslate is a desktop target, outside the terminal build. Stage its
-# standalone payload for both complete installs and targeted repairs.
-if [ "$SIMPLESUITE_HOST_OS" = Linux ] && command -v simplesuite_desktop_aliases >/dev/null &&
-   simplesuite_desktop_aliases Linux | grep -qx 'translate:simpletranslate'; then
-    SIMPLESUITE_PROGRAMS="$SIMPLESUITE_PROGRAMS simpletranslate"
-    SIMPLESUITE_COMMAND_ALIASES="$SIMPLESUITE_COMMAND_ALIASES
-translate:simpletranslate"
+# Stage standalone desktop applications for full and filtered builds.
+if [ "$SIMPLESUITE_HOST_OS" = Linux ] && command -v simplesuite_desktop_aliases >/dev/null; then
+    for mapping in $(simplesuite_desktop_aliases Linux); do
+        case "$mapping" in
+            astro:simpleastro|translate:simpletranslate)
+                SIMPLESUITE_PROGRAMS="$SIMPLESUITE_PROGRAMS ${mapping#*:}"
+                SIMPLESUITE_COMMAND_ALIASES="$SIMPLESUITE_COMMAND_ALIASES
+$mapping"
+                ;;
+        esac
+    done
 fi
 for suite_program in $SIMPLESUITE_PROGRAMS; do
     if [ "$suite_program" = simplebright ]; then
@@ -383,7 +387,7 @@ if [ -n "$SIMPLESUITE_PROGRAM_FILTER" ]; then
             exit 2
         fi
         case $program in
-            simplesuite-uninstall | simplebrowse-jsdump | simplemail-fetch | simplevol-audio | simplechange-engine | simpletranslate)
+            simplesuite-uninstall | simplebrowse-jsdump | simplemail-fetch | simplevol-audio | simplechange-engine | simpleastro | simpletranslate)
                 ;;
             simplebrowse-webkitd)
                 if [ "$SIMPLESUITE_HOST_OS" = Darwin ]; then
@@ -448,10 +452,11 @@ run_as_root() {
 }
 
 simplesuite_program_source() {
-    if [ "$1" = simpletranslate ]; then
-        printf '%s\n' "$translate_stage/usr/local/bin/simpletranslate"
-        return
-    fi
+    case "$1" in
+        simpleastro|simpletranslate)
+            printf '%s\n' "$desktop_stage/usr/local/bin/$1"
+            return ;;
+    esac
     if [ -n "${install_stage:-}" ]; then
         printf '%s\n' "$install_stage/bin/$1"
         return
@@ -554,17 +559,17 @@ else
     definitive_programs="$SIMPLESUITE_PROGRAMS $SIMPLESUITE_SCRIPTS"
 fi
 
+desktop_stage=
 for program in $definitive_programs; do
-    [ "$program" = simpletranslate ] || continue
+    case "$program" in simpleastro|simpletranslate) ;; *) continue ;; esac
     if [ -n "${install_stage:-}" ]; then
-        translate_stage="$install_stage/desktop"
-        printf '%s\n' 'translate simpletranslate' >>"$install_stage/share/simplesuite/command-abbreviations"
-    else
-        translate_stage=$(mktemp -d "${TMPDIR:-/tmp}/scriptorium-translate.XXXXXX")
-        trap 'rm -rf -- "$translate_stage"' EXIT
+        desktop_stage="$install_stage/desktop"
+        printf '%s %s\n' "${program#simple}" "$program" >>"$install_stage/share/simplesuite/command-abbreviations"
+    elif [ -z "$desktop_stage" ]; then
+        desktop_stage=$(mktemp -d "${TMPDIR:-/tmp}/scriptorium-desktop.XXXXXX")
+        trap 'rm -rf -- "$desktop_stage"' EXIT
     fi
-    DESTDIR="$translate_stage" "$DEST/install-simpletranslate.sh" --no-deps
-    break
+    DESTDIR="$desktop_stage" "$DEST/install-$program.sh" --no-deps
 done
 
 for program in $definitive_programs; do
@@ -584,14 +589,16 @@ done
 echo "Installing definitive SimpleSuite in $SYSTEM_BIN_DIR"
 for program in $definitive_programs; do
     install_definitive_program "$program"
-    if [ "$program" = simpletranslate ]; then
-        desktop=org.simplesuite.Simpletranslate.desktop
-        for file in simpletranslate.svg README.md ubuntu-packages.txt; do
-            install_shared_asset "$translate_stage/usr/local/share/simplesuite/simpletranslate/$file" "simpletranslate/$file"
-        done
-        install_shared_asset "$translate_stage/usr/local/share/applications/$desktop" "$desktop" \
-            "${SYSTEM_DATA_DIR%/*}/applications"
-    fi
+    case "$program" in
+        simpleastro) desktop=org.simplesuite.Simpleastro.desktop; extra=appraisals.sqlite3 ;;
+        simpletranslate) desktop=org.simplesuite.Simpletranslate.desktop; extra= ;;
+        *) continue ;;
+    esac
+    for file in "$program.svg" README.md ubuntu-packages.txt $extra; do
+        install_shared_asset "$desktop_stage/usr/local/share/simplesuite/$program/$file" "$program/$file"
+    done
+    install_shared_asset "$desktop_stage/usr/local/share/applications/$desktop" "$desktop" \
+        "${SYSTEM_DATA_DIR%/*}/applications"
 done
 
 # A previous installer may have left this symlink pointing straight into the

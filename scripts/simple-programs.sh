@@ -17,7 +17,7 @@ scriptorium_program_aliases() {
     else
         printf '%s\n' 'term:simpleterm'
         case $1 in Linux | FreeBSD) printf '%s\n' 'play:simpleplay' 'pdf:simplepdf' ;; esac
-        case $1 in Linux) printf '%s\n' 'translate:simpletranslate' ;; esac
+        case $1 in Linux) printf '%s\n' 'astro:simpleastro' 'translate:simpletranslate' ;; esac
     fi
     printf '%s\n' 'check:simplecheck' 'trident:simpletrident'
     } | awk -F: '!seen[$1]++'
@@ -27,7 +27,7 @@ scriptorium_suite_programs() {
     scriptorium_program_aliases "$1" "$2" |
         while IFS=: read -r short full; do
             case $full in
-                simplecheck | simpletrident | simpleterm | simpleplay | simplepdf | simpletranslate) ;;
+                simplecheck | simpletrident | simpleterm | simpleplay | simplepdf | simpleastro | simpletranslate | simplelevels) ;;
                 *) printf '%s\n' "$full" ;;
             esac
         done

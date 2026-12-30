@@ -495,7 +495,7 @@ while IFS= read -r expected_program; do
 done < <(scriptorium_suite_programs "$HOST_OS" 0)
 EXPECTED_SIMPLESUITE_COMMANDS+=(simplecheck simpletrident)
 if [[ $HOST_OS == Linux ]]; then
-    EXPECTED_SIMPLESUITE_COMMANDS+=(simpletranslate)
+    EXPECTED_SIMPLESUITE_COMMANDS+=(simpleastro simpletranslate)
 fi
 case "$HOST_OS" in
     Linux | FreeBSD) EXPECTED_SIMPLESUITE_COMMANDS+=(simpleplay simpleterm simplepdf) ;;
@@ -778,6 +778,10 @@ if [[ $HOST_OS == Linux ]]; then
 fi
 if [[ $using_existing_ubuntu_packages == 0 ]]; then
     "$ROOT/scripts/install-packages.sh"
+else
+    # The Ubuntu SDK check covers compilers and headers only.
+    "$ROOT/scripts/install-missing-packages.sh" debian python3 python3-gi python3-gi-cairo \
+        python3-cairo gir1.2-gtk-3.0 libswe2.0 swe-basic-data tzdata
 fi
 # Fresh hosts may only acquire Git during the package bootstrap.
 refresh_scriptorium "$@"
@@ -861,6 +865,9 @@ say "Configuring GitHub credentials"
 github_user=
 github_user_pattern='^[A-Za-z0-9]([A-Za-z0-9-]{0,37}[A-Za-z0-9])?$'
 if [[ $SCRIPTORIUM_NONINTERACTIVE == 0 ]]; then
+    if [[ -z ${SIMPLESUITE_REPO_URL:-} && ${SCRIPTORIUM_OFFLINE:-0} != 1 ]]; then
+        printf 'SimpleSuite is private. Use a GitHub account with repository read access, or skip if Git is already authenticated.\n'
+    fi
     while :; do
         IFS= read -r -p "Enter your GitHub username (leave blank to skip): " github_user || github_user=
         github_user="${github_user#"${github_user%%[![:space:]]*}"}"
@@ -993,6 +1000,8 @@ SIMPLESUITE_INSTALL_PACKAGES=0 SIMPLESUITE_INSTALL_REMINDERS=0 \
         "$ROOT/scripts/install-simplesuite.sh"
 
 if [[ $HOST_OS == Linux ]]; then
+    say "Checking SimpleAstro and its offline catalogue"
+    "$SIMPLESUITE_SYSTEM_BIN_DIR/simpleastro" --check
     say "Checking the installed SimpleTranslate reader"
     "$SIMPLESUITE_SYSTEM_BIN_DIR/simpletranslate" --check
 fi

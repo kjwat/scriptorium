@@ -1,7 +1,7 @@
 gcc g++ make libc6-dev pkg-config libncurses-dev libglib2.0-dev libcurl4-openssl-dev libssl-dev libnm-dev
 sudo git poppler-utils pandoc calibre libreoffice-writer libreoffice-calc djvulibre-bin
 nano zip unzip tar xdg-utils file less fzf pulseaudio-utils libglib2.0-bin util-linux udisks2 gvfs-backends e2fsprogs dosfstools exfatprogs ntfs-3g wl-clipboard xclip xsel libavahi-client-dev nfs-kernel-server nfs-common avahi-daemon avahi-utils cifs-utils openssh-client openssh-server samba
-python3 python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1
+python3 python3-gi python3-gi-cairo python3-cairo libswe2.0 swe-basic-data tzdata gir1.2-gtk-3.0 gir1.2-webkit2-4.1
 gir1.2-gtk-4.0 gir1.2-secret-1 python3-pil python3-ebooklib python3-lxml python3-fitz xdg-desktop-portal
 tesseract-ocr tesseract-ocr-eng tesseract-ocr-deu tesseract-ocr-fra tesseract-ocr-ita tesseract-ocr-lat tesseract-ocr-grc tesseract-ocr-rus tesseract-ocr-spa
 isync msmtp calcurse links curl ca-certificates rsync cron
